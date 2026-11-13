@@ -1,12 +1,12 @@
 import { randomUUID } from "crypto";
 import type { NextFunction, Request, Response } from "express";
-import { chatService } from "../agent/chatService";
 import type {
   AiReplyRequest,
   AiReplyResponse,
   ApiErrorResponse,
   AiReplySource
 } from "../domain/aiReply";
+import { aiReplyService, type PreparedAiReplyRequest } from "../services/aiReplyService";
 import { AppError } from "../utils/appError";
 import { logger } from "../utils/logger";
 
@@ -41,7 +41,7 @@ function requireText(
   return normalized;
 }
 
-function parseRequest(body: RequestBody | undefined): AiReplyRequest {
+function parseRequest(body: RequestBody | undefined): PreparedAiReplyRequest {
   const source = requireText(body?.source, "source", 32);
   if (!VALID_SOURCES.has(source as AiReplySource)) {
     throw new AppError(400, "INVALID_REQUEST", "source phải là teams hoặc api");
@@ -52,9 +52,17 @@ function parseRequest(body: RequestBody | undefined): AiReplyRequest {
     throw new AppError(400, "INVALID_REQUEST", "messageId phải là chuỗi nếu được cung cấp");
   }
 
+  const rawUserKey = body?.userKey;
+  const userKey = rawUserKey === undefined
+    ? source === "api"
+      ? `anonymous:${randomUUID()}`
+      : requireText(rawUserKey, "userKey", MAX_IDENTIFIER_LENGTH)
+    : requireText(rawUserKey, "userKey", MAX_IDENTIFIER_LENGTH);
+
   return {
     source: source as AiReplySource,
-    userKey: requireText(body?.userKey, "userKey", MAX_IDENTIFIER_LENGTH),
+    userKey,
+    identityType: source === "teams" ? "teams" : "anonymous",
     ...(messageId === undefined
       ? {}
       : { messageId: requireText(messageId, "messageId", MAX_IDENTIFIER_LENGTH) }),
@@ -78,16 +86,21 @@ export async function handleAiReply(
         `hasMessageId=${Boolean(input.messageId)} textLength=${input.text.length}`
     );
 
-    const agentReply = await chatService.reply({
-      userId: input.userKey,
-      message: input.text
-    });
+    const processed = await aiReplyService.reply(input);
+    res.locals.requestId = processed.requestId;
 
     logger.info(
-      `AI reply completed requestId=${requestId} intent=${agentReply.intent} ` +
-        `toolUsed=${agentReply.toolUsed} latencyMs=${Date.now() - startedAt}`
+      `AI reply completed requestId=${processed.requestId} intent=${processed.agentReply.intent} ` +
+        `toolUsed=${processed.agentReply.toolUsed} deduplicated=${processed.deduplicated} ` +
+        `latencyMs=${Date.now() - startedAt}`
     );
-    res.status(200).json({ ...agentReply, requestId });
+    const { audit: _audit, ...publicReply } = processed.agentReply;
+    res.status(200).json({
+      ...publicReply,
+      requestId: processed.requestId,
+      userKey: processed.userKey,
+      deduplicated: processed.deduplicated
+    });
   } catch (error) {
     next(error);
   }

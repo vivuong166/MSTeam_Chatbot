@@ -1,3 +1,9 @@
+# Tài liệu lịch sử
+
+Tài liệu này mô tả phiên bản ban đầu của dự án và **không còn là hướng dẫn chạy chính xác**. Xem [README gốc của repository](../README.md) để cài đặt/chạy/demo hiện tại và [kế hoạch 10 tuần](MS_TEAMS_COURSE_AGENT_10_WEEK_PLAN.md) để biết phạm vi đã triển khai.
+
+---
+
 # PROJECT SAMPLE
 
 # MSTeam Chatbot

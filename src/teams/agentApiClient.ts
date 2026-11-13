@@ -3,6 +3,7 @@ import type { AiReplySource } from "../domain/aiReply";
 type AgentApiSuccessBody = {
   reply?: unknown;
   requestId?: unknown;
+  deduplicated?: unknown;
 };
 
 type AgentApiErrorBody = {
@@ -22,6 +23,7 @@ export type AgentReplyInput = {
 export type AgentReply = {
   reply: string;
   requestId: string;
+  deduplicated: boolean;
 };
 
 export type BotControlStatus = {
@@ -95,11 +97,19 @@ export class AgentApiClient {
       }
 
       const success = data as AgentApiSuccessBody | undefined;
-      if (typeof success?.reply !== "string" || typeof success.requestId !== "string") {
+      if (
+        typeof success?.reply !== "string" ||
+        typeof success.requestId !== "string" ||
+        typeof success.deduplicated !== "boolean"
+      ) {
         throw new AgentApiError("Agent API returned an invalid response", requestId);
       }
 
-      return { reply: success.reply, requestId: success.requestId };
+      return {
+        reply: success.reply,
+        requestId: success.requestId,
+        deduplicated: success.deduplicated
+      };
     } catch (error) {
       if (error instanceof AgentApiError) {
         throw error;

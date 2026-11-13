@@ -1,6 +1,6 @@
 import { env } from "../src/config/env";
 import { AgentApiClient, AgentApiError } from "../src/teams/agentApiClient";
-import { TeamsWebAdapter } from "../src/teams/teamsWebAdapter";
+import { TeamsAdapterError, TeamsWebAdapter } from "../src/teams/teamsWebAdapter";
 import { LatestTextDeduplicator } from "../src/utils/latestTextDeduplicator";
 import { logger } from "../src/utils/logger";
 import { Builder } from "selenium-webdriver";
@@ -9,6 +9,7 @@ const POLL_INTERVAL_MS = 2_000;
 const REPLY_WAIT_MS = 4_000;
 const LOGIN_WAIT_MS = 30_000;
 const BOT_REPLY_MEMORY_MS = 120_000;
+const RECONNECT_AFTER_CONSECUTIVE_FAILURES = 3;
 
 function consumeBotReply(
   expectedReplies: Map<string, number>,
@@ -35,6 +36,7 @@ async function startBot() {
   const deduplicator = new LatestTextDeduplicator();
   const expectedBotReplies = new Map<string, number>();
   let activeConversationUserKey = "manual_operator";
+  let consecutiveFailures = 0;
 
   try {
     await driver.get("https://teams.microsoft.com");
@@ -64,6 +66,7 @@ async function startBot() {
     while (true) {
       try {
         const message = await teams.getLatestMessage();
+        consecutiveFailures = 0;
 
         if (!message) {
           await driver.sleep(POLL_INTERVAL_MS);
@@ -121,6 +124,11 @@ async function startBot() {
             messageId: message.messageId,
             text: message.text
           });
+          if (agentReply.deduplicated) {
+            logger.info(`Duplicate Teams message skipped requestId=${agentReply.requestId}`);
+            await driver.sleep(POLL_INTERVAL_MS);
+            continue;
+          }
           reply = agentReply.reply;
           logger.info(`Agent API reply received requestId=${agentReply.requestId}`);
         } catch (error) {
@@ -142,7 +150,18 @@ async function startBot() {
 
         await driver.sleep(REPLY_WAIT_MS);
       } catch (error) {
-        logger.error("Teams bot loop failed", error);
+        consecutiveFailures += 1;
+        const errorCode = error instanceof TeamsAdapterError ? ` code=${error.code}` : "";
+        logger.error(`Teams bot loop failed${errorCode}`, error);
+        if (consecutiveFailures >= RECONNECT_AFTER_CONSECUTIVE_FAILURES) {
+          try {
+            await teams.reconnect();
+            consecutiveFailures = 0;
+            logger.info("Teams bot refreshed after consecutive failures");
+          } catch (reconnectError) {
+            logger.error("Teams bot reconnect failed; restart npm run bot if this continues", reconnectError);
+          }
+        }
         await driver.sleep(POLL_INTERVAL_MS);
       }
     }

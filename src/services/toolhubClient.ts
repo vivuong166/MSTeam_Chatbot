@@ -3,9 +3,13 @@ import type { CourseSearchResult } from "../domain/course";
 import { logger } from "../utils/logger";
 
 const MAX_SEARCH_QUERY_LENGTH = 256;
+const COURSE_CODE_PATTERN = /^[A-Za-z]{2,10}\d{3,6}[A-Za-z]?$/;
+const MAX_GROUP_COURSES = 20;
 
 export type ToolHubErrorCode =
   | "INVALID_COURSE_QUERY"
+  | "INVALID_COURSE_CODE"
+  | "INVALID_COURSE_GROUP"
   | "TOOLHUB_TIMEOUT"
   | "TOOLHUB_UNAVAILABLE"
   | "TOOLHUB_REQUEST_FAILED"
@@ -32,6 +36,16 @@ type ToolHubClientOptions = {
 
 type ToolHubItem = {
   row?: unknown;
+};
+
+export type CourseDependencyTree = {
+  courseCode: string;
+  url: string;
+};
+
+export type CourseGroupDependencyTree = {
+  courseCodes: string[];
+  svg: string;
 };
 
 const COURSE_FIELDS = {
@@ -157,6 +171,29 @@ export class ToolHubClient {
     throw new ToolHubError("TOOLHUB_UNAVAILABLE", "Không thể kết nối ToolHub");
   }
 
+  async getCourseDependencyTree(courseCode: string): Promise<CourseDependencyTree> {
+    const normalizedCode = this.normalizeCourseCode(courseCode);
+    const url = new URL(
+      `hust/hocphan/${encodeURIComponent(normalizedCode)}`,
+      `${this.baseUrl}/`
+    );
+    url.searchParams.set("type", "svg");
+
+    await this.requestSvgWithRetry(url, "GET");
+    logger.info(`ToolHub course dependency tree completed courseCode=${normalizedCode}`);
+    return { courseCode: normalizedCode, url: url.toString() };
+  }
+
+  async getCourseGroupDependencyTree(courseCodes: string[]): Promise<CourseGroupDependencyTree> {
+    const normalizedCodes = this.normalizeCourseCodes(courseCodes);
+    const url = new URL("hust/nhomhocphan", `${this.baseUrl}/`);
+    url.searchParams.set("type", "svg");
+    const svg = await this.requestSvgWithRetry(url, "POST", normalizedCodes.join(","));
+
+    logger.info(`ToolHub course group dependency tree completed courseCount=${normalizedCodes.length}`);
+    return { courseCodes: normalizedCodes, svg };
+  }
+
   private validateQuery(query: string): string {
     if (typeof query !== "string") {
       throw new ToolHubError("INVALID_COURSE_QUERY", "Từ khóa tìm kiếm phải là chuỗi");
@@ -171,6 +208,61 @@ export class ToolHubClient {
     }
 
     return normalized;
+  }
+
+  private normalizeCourseCode(courseCode: string): string {
+    if (typeof courseCode !== "string") {
+      throw new ToolHubError("INVALID_COURSE_CODE", "Mã học phần phải là chuỗi");
+    }
+
+    const normalizedCode = courseCode.trim().toUpperCase();
+    if (!COURSE_CODE_PATTERN.test(normalizedCode)) {
+      throw new ToolHubError("INVALID_COURSE_CODE", "Mã học phần không hợp lệ");
+    }
+
+    return normalizedCode;
+  }
+
+  private normalizeCourseCodes(courseCodes: string[]): string[] {
+    if (!Array.isArray(courseCodes)) {
+      throw new ToolHubError("INVALID_COURSE_GROUP", "Nhóm học phần phải là một danh sách");
+    }
+
+    const normalizedCodes = [...new Set(courseCodes.map((courseCode) => this.normalizeCourseCode(courseCode)))];
+    if (normalizedCodes.length < 2 || normalizedCodes.length > MAX_GROUP_COURSES) {
+      throw new ToolHubError(
+        "INVALID_COURSE_GROUP",
+        `Nhóm học phần phải có từ 2 đến ${MAX_GROUP_COURSES} mã khác nhau`
+      );
+    }
+
+    return normalizedCodes;
+  }
+
+  private async requestSvgWithRetry(
+    url: URL,
+    method: "GET" | "POST",
+    body?: string
+  ): Promise<string> {
+    for (let attempt = 0; attempt <= this.retryCount; attempt += 1) {
+      try {
+        return await this.requestSvg(url, method, body);
+      } catch (error) {
+        const shouldRetry =
+          error instanceof ToolHubError &&
+          (error.code === "TOOLHUB_TIMEOUT" || error.code === "TOOLHUB_UNAVAILABLE") &&
+          attempt < this.retryCount;
+
+        if (!shouldRetry) {
+          throw error;
+        }
+
+        logger.warn(`ToolHub SVG request retry=${attempt + 1} method=${method}`);
+        await this.sleep(250 * (attempt + 1));
+      }
+    }
+
+    throw new ToolHubError("TOOLHUB_UNAVAILABLE", "Không thể kết nối ToolHub");
   }
 
   private async requestCourses(url: URL): Promise<CourseSearchResult[]> {
@@ -233,6 +325,58 @@ export class ToolHubClient {
       .filter((course): course is CourseSearchResult => course !== null);
 
     return courses;
+  }
+
+  private async requestSvg(url: URL, method: "GET" | "POST", body?: string): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
+
+    let response: Response;
+    try {
+      response = await this.fetchImpl(url.toString(), {
+        method,
+        headers: {
+          Accept: "image/svg+xml",
+          ...(body === undefined ? {} : { "Content-Type": "text/plain; charset=utf-8" })
+        },
+        ...(body === undefined ? {} : { body }),
+        signal: controller.signal
+      });
+    } catch (error) {
+      if (isAbortError(error)) {
+        throw new ToolHubError("TOOLHUB_TIMEOUT", "ToolHub phản hồi quá thời gian chờ");
+      }
+
+      throw new ToolHubError("TOOLHUB_UNAVAILABLE", "Không thể kết nối ToolHub");
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    if (!response.ok) {
+      if (isTransientStatus(response.status)) {
+        throw new ToolHubError(
+          "TOOLHUB_UNAVAILABLE",
+          "ToolHub hiện không sẵn sàng",
+          response.status
+        );
+      }
+
+      throw new ToolHubError(
+        "TOOLHUB_REQUEST_FAILED",
+        `ToolHub trả về HTTP ${response.status}`,
+        response.status
+      );
+    }
+
+    const svg = await response.text();
+    if (!/<svg\b/i.test(svg)) {
+      throw new ToolHubError(
+        "TOOLHUB_INVALID_RESPONSE",
+        "ToolHub không trả về cây SVG hợp lệ"
+      );
+    }
+
+    return svg;
   }
 }
 

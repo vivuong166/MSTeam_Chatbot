@@ -27,6 +27,13 @@ test("routes a single-course dependency-tree request", () => {
   assert.deepEqual(route.courseCodes, ["IT3030"]);
 });
 
+test("routes a short tree request with a course code to course_dependency_tree", () => {
+  const route = router.route("Vẽ cây IT3030");
+
+  assert.equal(route.intent, "course_dependency_tree");
+  assert.deepEqual(route.courseCodes, ["IT3030"]);
+});
+
 test("recognizes a dependency-tree request written without Vietnamese accents", () => {
   const route = router.route("Ve cay phu thuoc IT3030");
 

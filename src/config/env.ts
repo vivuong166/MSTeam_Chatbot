@@ -20,6 +20,9 @@ function readNonNegativeInteger(value: string | undefined, fallback: number): nu
 }
 
 const agentApiBaseUrl = (process.env.AGENT_API_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
+const agentPublicBaseUrl = (
+  process.env.AGENT_PUBLIC_BASE_URL || agentApiBaseUrl
+).replace(/\/+$/, "");
 
 export const env = {
   port: readPort(process.env.PORT, 3000),
@@ -35,6 +38,14 @@ export const env = {
     apiKey: process.env.GEMINI_API_KEY,
     model: process.env.GEMINI_MODEL || "gemini-3.5-flash"
   },
+  agent: {
+    maxOutputTokens: readPositiveInteger(process.env.AGENT_MAX_OUTPUT_TOKENS, 600),
+    dailyTokenLimitPerUser: readPositiveInteger(
+      process.env.AGENT_DAILY_TOKEN_LIMIT_PER_USER,
+      20_000
+    ),
+    timezone: process.env.AGENT_TIMEZONE || "Asia/Ho_Chi_Minh"
+  },
   toolhub: {
     baseUrl: (process.env.TOOLHUB_BASE_URL || "https://api.toolhub.app").replace(/\/+$/, ""),
     timeoutMs: readPositiveInteger(process.env.TOOLHUB_TIMEOUT_MS, 8_000),
@@ -42,6 +53,7 @@ export const env = {
   },
   agentApi: {
     baseUrl: agentApiBaseUrl,
+    publicBaseUrl: agentPublicBaseUrl,
     timeoutMs: readPositiveInteger(process.env.AGENT_API_TIMEOUT_MS, 30_000)
   },
   teams: {
@@ -51,6 +63,9 @@ export const env = {
   },
   controlPanel: {
     url: process.env.CONTROL_PANEL_URL || `${agentApiBaseUrl}/sidebar/`
+  },
+  admin: {
+    apiKey: process.env.ADMIN_API_KEY
   },
   bot: {
     instanceId: process.env.BOT_INSTANCE_ID || "teams-local"

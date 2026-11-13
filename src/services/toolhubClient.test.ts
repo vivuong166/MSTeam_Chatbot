@@ -9,6 +9,13 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
+function svgResponse(svg = '<svg xmlns="http://www.w3.org/2000/svg"></svg>', status = 200): Response {
+  return new Response(svg, {
+    status,
+    headers: { "Content-Type": "image/svg+xml" }
+  });
+}
+
 test("searchCourses normalizes item.row and URL-encodes Vietnamese queries", async () => {
   const requestedUrls: string[] = [];
   const client = new ToolHubClient({
@@ -132,4 +139,59 @@ test("searchCourses validates the query before making a request", async () => {
   await assert.rejects(client.searchCourses("  "), (error: unknown) =>
     error instanceof ToolHubError && error.code === "INVALID_COURSE_QUERY"
   );
+});
+
+test("getCourseDependencyTree validates ToolHub SVG before returning a direct link", async () => {
+  const requestedUrls: string[] = [];
+  const client = new ToolHubClient({
+    baseUrl: "https://toolhub.example",
+    fetch: async (input, init) => {
+      requestedUrls.push(String(input));
+      assert.equal(init?.method, "GET");
+      return svgResponse();
+    }
+  });
+
+  const tree = await client.getCourseDependencyTree("it3030");
+
+  assert.equal(tree.courseCode, "IT3030");
+  assert.equal(tree.url, "https://toolhub.example/hust/hocphan/IT3030?type=svg");
+  assert.equal(requestedUrls[0], tree.url);
+});
+
+test("getCourseGroupDependencyTree posts a plain-text course list and returns SVG", async () => {
+  const client = new ToolHubClient({
+    baseUrl: "https://toolhub.example",
+    fetch: async (input, init) => {
+      assert.equal(String(input), "https://toolhub.example/hust/nhomhocphan?type=svg");
+      assert.equal(init?.method, "POST");
+      assert.equal(new Headers(init?.headers).get("Content-Type"), "text/plain; charset=utf-8");
+      assert.equal(init?.body, "IT3030,IT4735");
+      return svgResponse("<svg><text>group</text></svg>");
+    }
+  });
+
+  const tree = await client.getCourseGroupDependencyTree(["it3030", "IT4735", "IT3030"]);
+
+  assert.deepEqual(tree.courseCodes, ["IT3030", "IT4735"]);
+  assert.match(tree.svg, /group/);
+});
+
+test("getCourseDependencyTree surfaces a 404 without retrying", async () => {
+  let calls = 0;
+  const client = new ToolHubClient({
+    retryCount: 1,
+    sleep: async () => undefined,
+    fetch: async () => {
+      calls += 1;
+      return svgResponse("not found", 404);
+    }
+  });
+
+  await assert.rejects(client.getCourseDependencyTree("IT3030"), (error: unknown) =>
+    error instanceof ToolHubError &&
+    error.code === "TOOLHUB_REQUEST_FAILED" &&
+    error.status === 404
+  );
+  assert.equal(calls, 1);
 });

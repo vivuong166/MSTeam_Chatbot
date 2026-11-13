@@ -42,12 +42,24 @@ class FakeGeminiClient {
 
 class FakeToolHubClient {
   public calls: string[] = [];
+  public dependencyTreeCalls: string[] = [];
+  public groupTreeCalls: string[][] = [];
 
   constructor(private readonly results: CourseSearchResult[]) {}
 
   async searchCourses(query: string): Promise<CourseSearchResult[]> {
     this.calls.push(query);
     return this.results;
+  }
+
+  async getCourseDependencyTree(courseCode: string): Promise<{ courseCode: string; url: string }> {
+    this.dependencyTreeCalls.push(courseCode);
+    return { courseCode, url: `https://api.toolhub.app/hust/hocphan/${courseCode}?type=svg` };
+  }
+
+  async getCourseGroupDependencyTree(courseCodes: string[]): Promise<{ courseCodes: string[]; svg: string }> {
+    this.groupTreeCalls.push(courseCodes);
+    return { courseCodes, svg: "<svg></svg>" };
   }
 }
 
@@ -103,16 +115,83 @@ test("sends a general question to Gemini without calling ToolHub", async () => {
   assert.equal(gemini.calls.length, 1);
 });
 
-test("recognizes a dependency-tree request without calling a Week 5 endpoint early", async () => {
+test("does not call Gemini and records rate_limited when the daily quota is exhausted", async () => {
+  const messages = new FakeMessageRepository();
+  const gemini = new FakeGeminiClient();
+  const service = new ChatService({
+    messageRepository: messages,
+    geminiClient: gemini,
+    toolHubClient: new FakeToolHubClient([]),
+    tokenBudget: { async canGenerate() { return false; } }
+  });
+
+  const result = await service.reply({
+    userId: "student-1",
+    conversationId: "conversation-1",
+    message: "Giải thích REST API là gì?"
+  });
+
+  assert.equal(result.intent, "general");
+  assert.equal(result.toolUsed, "none");
+  assert.equal(result.audit?.status, "rate_limited");
+  assert.equal(gemini.calls.length, 0);
+  assert.match(result.reply, /giới hạn token hôm nay/i);
+});
+
+test("returns the ToolHub SVG link for a single-course tree request", async () => {
   const { service, gemini, toolHub } = createService([]);
 
-  const result = await service.reply({ userId: "student-1", message: "Vẽ cây phụ thuộc IT3030" });
+  const result = await service.reply({ userId: "student-1", message: "Vẽ cây IT3030" });
 
   assert.equal(result.intent, "course_dependency_tree");
-  assert.equal(result.toolUsed, "none");
-  assert.equal(toolHub.calls.length, 0);
+  assert.equal(result.toolUsed, "course_dependency_tree");
+  assert.deepEqual(toolHub.dependencyTreeCalls, ["IT3030"]);
   assert.equal(gemini.calls.length, 0);
-  assert.match(result.reply, /Tuần 5/);
+  assert.match(result.reply, /Cây phụ thuộc của IT3030: https:\/\/api\.toolhub\.app\/hust\/hocphan\/IT3030\?type=svg/);
+  assert.deepEqual(result.courseLinks, ["https://api.toolhub.app/hust/hocphan/IT3030?type=svg"]);
+});
+
+test("creates a temporary API link after requesting a group tree with POST", async () => {
+  const { service, gemini, toolHub } = createService([]);
+
+  const result = await service.reply({
+    userId: "student-1",
+    message: "Vẽ cây phụ thuộc IT3030 và IT4735"
+  });
+
+  assert.equal(result.intent, "course_group_tree");
+  assert.equal(result.toolUsed, "course_group_tree");
+  assert.deepEqual(toolHub.groupTreeCalls, [["IT3030", "IT4735"]]);
+  assert.equal(gemini.calls.length, 0);
+  assert.match(result.reply, /Cây phụ thuộc cho nhóm IT3030, IT4735 \(link có hiệu lực 15 phút\): .*\/ai\/course-trees\/[\w-]+\.svg/);
+  assert.equal(result.courseLinks?.length, 1);
+});
+
+test("reports a missing dependency tree without asking Gemini to guess", async () => {
+  const messages = new FakeMessageRepository();
+  const gemini = new FakeGeminiClient();
+  const service = new ChatService({
+    messageRepository: messages,
+    geminiClient: gemini,
+    toolHubClient: {
+      async searchCourses(): Promise<CourseSearchResult[]> {
+        return [];
+      },
+      async getCourseDependencyTree(): Promise<{ courseCode: string; url: string }> {
+        throw new ToolHubError("TOOLHUB_REQUEST_FAILED", "Không tìm thấy", 404);
+      },
+      async getCourseGroupDependencyTree(): Promise<{ courseCodes: string[]; svg: string }> {
+        throw new Error("not used");
+      }
+    }
+  });
+
+  const result = await service.reply({ userId: "student-1", message: "Vẽ cây IT9999" });
+
+  assert.equal(result.intent, "course_dependency_tree");
+  assert.equal(result.toolUsed, "course_dependency_tree");
+  assert.match(result.reply, /không tìm thấy cây phụ thuộc/i);
+  assert.equal(gemini.calls.length, 0);
 });
 
 test("reports a ToolHub failure transparently instead of asking Gemini to guess", async () => {
@@ -124,6 +203,12 @@ test("reports a ToolHub failure transparently instead of asking Gemini to guess"
     toolHubClient: {
       async searchCourses(): Promise<CourseSearchResult[]> {
         throw new ToolHubError("TOOLHUB_UNAVAILABLE", "ToolHub hiện không sẵn sàng");
+      },
+      async getCourseDependencyTree(): Promise<{ courseCode: string; url: string }> {
+        throw new Error("not used");
+      },
+      async getCourseGroupDependencyTree(): Promise<{ courseCodes: string[]; svg: string }> {
+        throw new Error("not used");
       }
     }
   });

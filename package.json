@@ -8,9 +8,12 @@
     "build": "tsc",
     "start": "node dist/src/index.js",
     "db:migrate:bot-control": "ts-node scripts/migrateBotControl.ts",
+    "db:migrate:interactions": "ts-node scripts/migrateInteractions.ts",
+    "test:db:interactions": "npm run build && node dist/scripts/runDbInteractionIntegrationTest.js",
+    "security:check": "ts-node scripts/checkSecrets.ts",
     "test:toolhub": "npm run build && node --test dist/src/services/toolhubClient.test.js",
     "test:agent": "npm run build && node --test dist/src/agent/intentRouter.test.js dist/src/agent/chatService.test.js",
-    "test": "npm run build && node --test dist/src/services/toolhubClient.test.js dist/src/agent/intentRouter.test.js dist/src/agent/chatService.test.js dist/src/control/botControlService.test.js",
+    "test": "npm run build && node --test dist/src/utils/deduplication.test.js dist/src/utils/latestTextDeduplicator.test.js dist/src/services/toolhubClient.test.js dist/src/services/svgTreeStore.test.js dist/src/services/tokenBudget.test.js dist/src/services/healthService.test.js dist/src/services/aiReplyService.test.js dist/src/services/aiReplyService.integration.test.js dist/src/repositories/interactionRepository.test.js dist/src/repositories/adminRepository.test.js dist/src/middleware/adminAuth.test.js dist/src/api/admin.controller.test.js dist/src/teams/teamsWebAdapter.test.js dist/src/agent/intentRouter.test.js dist/src/agent/chatService.test.js dist/src/control/botControlService.test.js",
     "toolhub:search": "ts-node scripts/toolhubSearch.ts"
   },
   "dependencies": {

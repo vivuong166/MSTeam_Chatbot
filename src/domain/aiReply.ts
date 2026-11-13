@@ -12,8 +12,11 @@ export type AiReplyRequest = {
 export type AiReplyResponse = {
   reply: string;
   requestId: string;
+  userKey: string;
+  deduplicated: boolean;
   intent: AgentIntent;
   toolUsed: AgentTool;
+  courseLinks?: string[];
 };
 
 export type ApiErrorResponse = {

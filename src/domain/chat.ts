@@ -8,6 +8,7 @@ export type ChatMessage = {
 export type ChatRequest = {
   userId: string;
   message: string;
+  conversationId?: string;
 };
 
 export type ChatResponse = {

@@ -15,14 +15,43 @@ type GeminiApiResponse = {
   promptFeedback?: {
     blockReason?: string;
   };
+  usageMetadata?: {
+    promptTokenCount?: number;
+    candidatesTokenCount?: number;
+    totalTokenCount?: number;
+  };
+};
+
+export type GeminiUsage = {
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+};
+
+export type GeminiPromptLog = {
+  systemInstruction: string;
+  contents: Array<{
+    role: "user" | "model";
+    parts: Array<{ text: string }>;
+  }>;
+  maxOutputTokens: number;
 };
 
 export type GenerationResult =
-  | { ok: true; reply: string }
+  | {
+      ok: true;
+      reply: string;
+      promptLog?: GeminiPromptLog;
+      modelName?: string;
+      usage?: GeminiUsage;
+    }
   | {
       ok: false;
       reply: string;
       code: "SERVICE_NOT_CONFIGURED" | "MODEL_UNAVAILABLE";
+      promptLog?: GeminiPromptLog;
+      modelName?: string;
+      usage?: GeminiUsage;
     };
 
 const SYSTEM_INSTRUCTION =
@@ -43,15 +72,20 @@ export class GeminiClient {
       };
     }
 
-    const contents = [
+    const contents: GeminiPromptLog["contents"] = [
       ...history
         .filter((item) => item.content && typeof item.content === "string")
-        .map((item) => ({
+        .map((item): GeminiPromptLog["contents"][number] => ({
           role: item.role === "assistant" ? "model" : "user",
           parts: [{ text: item.content }]
         })),
-      { role: "user", parts: [{ text: message }] }
+      { role: "user" as const, parts: [{ text: message }] }
     ];
+    const promptLog: GeminiPromptLog = {
+      systemInstruction: SYSTEM_INSTRUCTION,
+      contents,
+      maxOutputTokens: env.agent.maxOutputTokens
+    };
 
     try {
       const response = await fetch(
@@ -64,7 +98,8 @@ export class GeminiClient {
           },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-            contents
+            contents,
+            generationConfig: { maxOutputTokens: env.agent.maxOutputTokens }
           })
         }
       );
@@ -75,7 +110,10 @@ export class GeminiClient {
         return {
           ok: false,
           reply: "Gemini đang gặp lỗi, vui lòng thử lại",
-          code: "MODEL_UNAVAILABLE"
+          code: "MODEL_UNAVAILABLE",
+          promptLog,
+          modelName: env.gemini.model,
+          usage: readUsage(data)
         };
       }
 
@@ -90,20 +128,48 @@ export class GeminiClient {
           reply: data.promptFeedback?.blockReason
             ? "Nội dung này không thể được xử lý"
             : "Gemini không có phản hồi",
-          code: "MODEL_UNAVAILABLE"
+          code: "MODEL_UNAVAILABLE",
+          promptLog,
+          modelName: env.gemini.model,
+          usage: readUsage(data)
         };
       }
 
-      return { ok: true, reply: cleanTextForTeams(reply) };
+      return {
+        ok: true,
+        reply: cleanTextForTeams(reply),
+        promptLog,
+        modelName: env.gemini.model,
+        usage: readUsage(data)
+      };
     } catch (error) {
       logger.error("Gemini request failed", error);
       return {
         ok: false,
         reply: "Lỗi kết nối Gemini",
-        code: "MODEL_UNAVAILABLE"
+        code: "MODEL_UNAVAILABLE",
+        promptLog,
+        modelName: env.gemini.model
       };
     }
   }
+}
+
+function readUsage(data: GeminiApiResponse): GeminiUsage {
+  const promptTokens = readTokenCount(data.usageMetadata?.promptTokenCount);
+  const completionTokens = readTokenCount(data.usageMetadata?.candidatesTokenCount);
+  const reportedTotal = readTokenCount(data.usageMetadata?.totalTokenCount);
+  return {
+    promptTokens,
+    completionTokens,
+    totalTokens: reportedTotal || promptTokens + completionTokens
+  };
+}
+
+function readTokenCount(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? Math.floor(value)
+    : 0;
 }
 
 export const geminiClient = new GeminiClient();
