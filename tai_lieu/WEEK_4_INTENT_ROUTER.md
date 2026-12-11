@@ -1,5 +1,7 @@
 # Tuần 4 — Intent Router
 
+> **Tài liệu lịch sử V1:** Mô tả yêu cầu, kết quả hoặc kịch bản tại thời điểm tuần tương ứng; không dùng các ví dụ hành vi V1 làm tiêu chí nghiệm thu V2. Khi có khác biệt, xem [kế hoạch V2](MS_TEAMS_COURSE_AGENT_V2.md) và [kiểm thử Phase 1](PHASE_1_TESTING.md). Các ô checklist là mẫu, không chứng minh kiểm thử thực tế đã đạt.
+
 ## Phạm vi đã triển khai
 
 `POST /ai/reply` bây giờ phân loại tin nhắn trước khi gọi dịch vụ ngoài:
@@ -7,7 +9,7 @@
 | Intent | Điều kiện nhận diện | Hành vi ở Tuần 4 |
 | --- | --- | --- |
 | `course_search` | Có mã môn hoặc hỏi về học phần, điều kiện, tín chỉ, nội dung, mục tiêu | Gọi ToolHub `search_courses`. Chỉ gọi Gemini khi có đúng một mã môn trùng khớp. |
-| `course_dependency_tree` | Yêu cầu cây phụ thuộc của một mã môn | Nhận diện và trả về intent; việc lấy/gửi link SVG để Tuần 5 thực hiện. |
+| `course_dependency_tree` | Yêu cầu cây phụ thuộc của một mã môn | Nhận diện và trả về intent; việc lấy/gửi ảnh PNG để Tuần 5 thực hiện. |
 | `course_group_tree` | Yêu cầu cây với nhiều mã môn/nhóm môn | Nhận diện và trả về intent; việc gọi endpoint nhóm để Tuần 5 thực hiện. |
 | `general` | Các câu hỏi khác, ví dụ REST API | Không gọi ToolHub; chuyển thẳng sang Gemini. |
 
@@ -79,7 +81,7 @@ Thử thay `text` bằng các câu sau và quan sát `intent`, `toolUsed`:
 | `Kiến trúc máy tính học gì?` | `course_search`, `search_courses`; bot liệt kê tối đa 3 lựa chọn và hỏi mã môn, không gọi Gemini để đoán. |
 | `Điều kiện để học IT4735 là gì?` | `course_search`, `search_courses`; Gemini chỉ nhận dữ liệu ToolHub của IT4735. |
 | `Giải thích REST API là gì?` | `general`, `none`; không có lượt gọi ToolHub. |
-| `Vẽ cây phụ thuộc IT3030` | `course_dependency_tree`, `none`; đã nhận diện nhưng link SVG là phạm vi Tuần 5. |
+| `Vẽ cây phụ thuộc IT3030` | `course_dependency_tree`, `none`; đã nhận diện nhưng ảnh PNG là phạm vi Tuần 5. |
 | `Vẽ cây phụ thuộc IT3030 và IT4735` | `course_group_tree`, `none`; endpoint nhóm môn là phạm vi Tuần 5. |
 
 Nếu chỉ muốn kiểm tra ToolHub mà không cần Gemini/PostgreSQL:

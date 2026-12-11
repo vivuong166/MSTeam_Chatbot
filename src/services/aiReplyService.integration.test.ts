@@ -58,7 +58,7 @@ test("processes ten consecutive messages once each and suppresses a replay", asy
           id: "conversation-week9",
           source: "teams",
           userKey: "teams:week9-user",
-          identityType: "teams"
+          identityType: "anonymous"
         };
       }
     },
@@ -82,7 +82,7 @@ test("processes ten consecutive messages once each and suppresses a replay", asy
     const result = await service.reply({
       source: "teams",
       userKey: "teams:week9-user",
-      identityType: "teams",
+      identityType: "anonymous",
       messageId: `message-${index}`,
       text: `Câu hỏi ${index}`
     });
@@ -92,7 +92,7 @@ test("processes ten consecutive messages once each and suppresses a replay", asy
   const replay = await service.reply({
     source: "teams",
     userKey: "teams:week9-user",
-    identityType: "teams",
+    identityType: "anonymous",
     messageId: "message-3",
     text: "Câu hỏi 3"
   });
@@ -101,4 +101,37 @@ test("processes ten consecutive messages once each and suppresses a replay", asy
   assert.equal(interactions.entries.size, 10);
   assert.equal(replay.deduplicated, true);
   assert.equal(replay.requestId, "request-3");
+});
+
+test("separates local sources and senders, including identical message IDs", async () => {
+  const interactions = new InMemoryInteractionStore();
+  const conversations = new Map<string, string>();
+  const identities: string[] = [];
+  let request = 0;
+  const service = new AiReplyService({
+    conversationStore: { async getOrCreate(source, key, identityType) {
+      assert.equal(identityType, "anonymous");
+      const scope = `${source}:${key}`;
+      if (!conversations.has(scope)) conversations.set(scope, `conversation-${conversations.size + 1}`);
+      return { id: conversations.get(scope)!, source, userKey: key, identityType };
+    } },
+    interactionStore: interactions,
+    agentResponder: { async reply(input) {
+      identities.push(input.userId);
+      return { reply: `reply-${input.userId}`, intent: "course_search", toolUsed: "none" };
+    } },
+    createRequestId: () => `request-${++request}`,
+    now: () => 1000
+  });
+  const input = { source: "teams" as const, userKey: "same-key", identityType: "anonymous" as const,
+    messageId: "same-message", text: "same content" };
+  const a = await service.reply(input);
+  const b = await service.reply({ ...input, userKey: "different-person" });
+  const api = await service.reply({ ...input, source: "api" });
+  const again = await service.reply(input);
+  assert.deepEqual([a.deduplicated, b.deduplicated, api.deduplicated, again.deduplicated], [false, false, false, true]);
+  assert.equal(new Set(identities).size, 3);
+  assert.equal(again.agentReply.reply, a.agentReply.reply);
+  assert.notEqual(a.agentReply.reply, b.agentReply.reply);
+  assert.notEqual(a.agentReply.reply, api.agentReply.reply);
 });

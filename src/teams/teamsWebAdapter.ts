@@ -3,10 +3,15 @@ import { teamsSelectors } from "./selectors";
 
 export type TeamsMessage = {
   messageId: string | null;
-  senderId: string;
+  senderId: string | null;
   text: string;
   direction: "external" | "self";
 };
+
+/** The same message ID from two local test senders is not the same message. */
+export function seleniumDeduplicationKey(message: TeamsMessage): string {
+  return JSON.stringify([message.direction, message.senderId, message.messageId || message.text]);
+}
 
 export class TeamsAdapterError extends Error {
   constructor(
@@ -46,7 +51,7 @@ export class TeamsWebAdapter {
 
         const messageId = await message.getAttribute("data-mid");
         const direction = className.includes("ChatMyMessage") ? "self" : "external";
-        const senderId = direction === "self" ? "manual_operator" : await this.getSenderId(messageId);
+        const senderId = direction === "self" ? null : await this.getSenderId(messageId);
 
         return { messageId, senderId, text, direction };
       } catch {
@@ -70,7 +75,11 @@ export class TeamsWebAdapter {
       await inputBox.click();
       await inputBox.sendKeys(Key.CONTROL, "a");
       await inputBox.sendKeys(Key.DELETE);
-      await inputBox.sendKeys(reply);
+      const lines = reply.replace(/\r\n?/g, "\n").split("\n");
+      for (let i = 0; i < lines.length; i++) {
+        if (i) await inputBox.sendKeys(Key.chord(Key.SHIFT, Key.ENTER));
+        if (lines[i]) await inputBox.sendKeys(lines[i]);
+      }
       await inputBox.sendKeys(Key.RETURN);
     } catch (error) {
       throw new TeamsAdapterError(
@@ -93,9 +102,9 @@ export class TeamsWebAdapter {
     }
   }
 
-  private async getSenderId(messageId: string | null): Promise<string> {
+  private async getSenderId(messageId: string | null): Promise<string | null> {
     if (!messageId) {
-      return "teams:unknown";
+      return null;
     }
 
     try {
@@ -105,17 +114,16 @@ export class TeamsWebAdapter {
         return `teams:${stableId}`;
       }
 
-      const displayName = (await author.getText()).trim();
-      return displayName ? `teams-display:${displayName}` : "teams:unknown";
+      return null;
     } catch {
-      return "teams:unknown";
+      return null;
     }
   }
 
   private async readStableSenderId(author: import("selenium-webdriver").WebElement): Promise<string | null> {
     for (const attribute of ["data-user-id", "data-userid", "data-person-id", "data-aad-object-id"]) {
       const value = (await author.getAttribute(attribute))?.trim();
-      if (value) {
+      if (value && value.length <= 500 && !/[\u0000-\u001f\u007f]/.test(value) && !/^(?:unknown|null|undefined)$/i.test(value)) {
         return value;
       }
     }

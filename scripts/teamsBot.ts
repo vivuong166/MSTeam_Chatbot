@@ -1,6 +1,6 @@
 import { env } from "../src/config/env";
 import { AgentApiClient, AgentApiError } from "../src/teams/agentApiClient";
-import { TeamsAdapterError, TeamsWebAdapter } from "../src/teams/teamsWebAdapter";
+import { seleniumDeduplicationKey, TeamsAdapterError, TeamsWebAdapter } from "../src/teams/teamsWebAdapter";
 import { LatestTextDeduplicator } from "../src/utils/latestTextDeduplicator";
 import { logger } from "../src/utils/logger";
 import { Builder } from "selenium-webdriver";
@@ -35,7 +35,6 @@ async function startBot() {
   );
   const deduplicator = new LatestTextDeduplicator();
   const expectedBotReplies = new Map<string, number>();
-  let activeConversationUserKey = "manual_operator";
   let consecutiveFailures = 0;
 
   try {
@@ -58,6 +57,18 @@ async function startBot() {
       logger.error("Unable to open the control panel tab", error);
     }
 
+    if (env.testConsole.enabled) {
+      try {
+        await driver.switchTo().newWindow("tab");
+        await driver.get(env.testConsole.url);
+        await driver.switchTo().window(teamsTabHandle);
+        logger.info(`Local test console tab opened at ${env.testConsole.url}`);
+      } catch (error) {
+        await driver.switchTo().window(teamsTabHandle);
+        logger.error("Unable to open the local test console tab", error);
+      }
+    }
+
     logger.info("Login and open the target chat within 30 seconds");
     await driver.sleep(LOGIN_WAIT_MS);
 
@@ -73,7 +84,7 @@ async function startBot() {
           continue;
         }
 
-        const deduplicationKey = message.messageId || `${message.direction}:${message.senderId}:${message.text}`;
+        const deduplicationKey = seleniumDeduplicationKey(message);
         if (deduplicator.isDuplicate(deduplicationKey)) {
           await driver.sleep(POLL_INTERVAL_MS);
           continue;
@@ -85,36 +96,32 @@ async function startBot() {
             continue;
           }
 
-          const control = await agentApi.getBotControlStatus();
-          if (!control.autoReply) {
-            await agentApi.recordManualTranscript({
-              userKey: activeConversationUserKey,
-              role: "assistant",
-              messageId: message.messageId,
-              text: message.text
-            });
-            logger.info("Manual Teams reply recorded");
-          }
+          // The selected chat cannot be verified from the Selenium DOM. Do not
+          // attach an operator's reply to a previously seen sender's transcript.
 
           await driver.sleep(POLL_INTERVAL_MS);
           continue;
         }
 
-        activeConversationUserKey = message.senderId;
+        if (!message.senderId) {
+          logger.warn("Skipped an external Teams message with no sender identifier; no history was used");
+          await driver.sleep(POLL_INTERVAL_MS);
+          continue;
+        }
         const control = await agentApi.getBotControlStatus();
-        if (!control.autoReply) {
+        if (!control.autoReply || control.testOnly) {
           await agentApi.recordManualTranscript({
             userKey: message.senderId,
             role: "user",
             messageId: message.messageId,
             text: message.text
           });
-          logger.info(`Manual-mode Teams message recorded from ${message.senderId}`);
+          logger.info(`${control.testOnly ? "Test-only" : "Manual"}-mode Teams message recorded in the local transcript`);
           await driver.sleep(POLL_INTERVAL_MS);
           continue;
         }
 
-        logger.info(`Processing Teams message from ${message.senderId}`);
+        logger.info("Processing a local Selenium test message");
         let reply: string;
 
         try {
@@ -140,7 +147,7 @@ async function startBot() {
         }
 
         const latestControl = await agentApi.getBotControlStatus();
-        if (latestControl.autoReply) {
+        if (latestControl.autoReply && !latestControl.testOnly) {
           expectedBotReplies.set(reply, Date.now());
           await teams.sendReply(reply);
           logger.info("Teams reply sent");

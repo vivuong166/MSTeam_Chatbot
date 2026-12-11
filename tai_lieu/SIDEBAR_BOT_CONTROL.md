@@ -1,20 +1,24 @@
 # Sidebar điều khiển trả lời tự động
 
+Tài liệu này mô tả chế độ điều khiển local hiện có. Phạm vi sản phẩm và các giới hạn chưa hoàn thiện được xác định ở [kế hoạch V2](MS_TEAMS_COURSE_AGENT_V2.md).
+
 Control Panel mở trong **một tab thứ hai** của cùng cửa sổ Chrome với Teams. Nó không là Chrome extension và không tạo cửa sổ Chrome thứ hai.
 
 ## Hành vi
 
 - **Bật bot trả lời**: Selenium gọi `POST /ai/reply` và gửi câu trả lời của Agent vào Teams như trước.
-- **Dừng bot trả lời**: Selenium không gọi Gemini/ToolHub, không gửi phản hồi tự động. Tin nhắn đến được lưu trong bảng `messages` với `role = 'user'`.
-- Khi đang dừng, tin nhắn do người thật gửi từ tài khoản Teams đang chạy Selenium được lưu với `role = 'assistant'`. Nhờ vậy lịch sử chứa cả câu hỏi lẫn phản hồi thủ công để dùng làm memory sau này.
+- **Dừng bot trả lời**: Selenium không gọi Gemini/ToolHub, không gửi phản hồi tự động. Tin đến có mã người gửi đọc được từ DOM được lưu trong transcript thử nghiệm riêng với `role = 'user'`.
+- Tin đến không có mã người gửi bị bỏ qua. Phản hồi do operator tự gửi không tự được gắn với người gửi trước đó, vì Selenium chưa xác minh được chat hiện tại; transcript manual không được nhập vào memory Agent.
 
-Bot chỉ theo dõi một cuộc chat đang mở trong Teams, như hành vi trước đây. Phản hồi thủ công được gắn với người gửi của tin nhắn ngoài gần nhất trong cuộc chat đó.
+Bot chỉ theo dõi giao diện Teams đang mở. Mã DOM không phải danh tính đã xác thực, và việc gửi đúng chat chưa được bảo đảm; chỉ dùng chat thử nghiệm được phép.
+
+Theo thiết lập bạn đã xác nhận, Enter gửi tin và Shift+Enter xuống dòng. Selenium nhập từng dòng bằng Shift+Enter rồi nhấn Enter một lần; hành vi này vẫn cần kiểm chứng trong chat thử nghiệm nếu cấu hình Teams thay đổi.
 
 ## Cách hoạt động
 
 Khi chạy `npm run bot`, Selenium mở Teams ở tab đầu và `CONTROL_PANEL_URL` ở tab kế bên, rồi tự chuyển lại tab Teams để bot tiếp tục hoạt động. Bạn có thể chuyển tab Control Panel bất cứ lúc nào để dừng/bật bot.
 
-Local mặc định dùng `http://localhost:3000/sidebar/`; khi deploy, đặt `CONTROL_PANEL_URL` về domain deploy.
+Local mặc định dùng `http://localhost:3000/sidebar/`. Trang và endpoint điều khiển chỉ nhận kết nối loopback trong triển khai hiện tại.
 
 ## Chạy và sử dụng
 
@@ -22,6 +26,8 @@ Local mặc định dùng `http://localhost:3000/sidebar/`; khi deploy, đặt `
 
    ```powershell
    npm run db:migrate:bot-control
+   npm run db:migrate:identity
+   npm run db:migrate:context
    ```
 
 2. Thêm vào `.env` để cấu hình phiên bot local:
@@ -47,32 +53,26 @@ Local mặc định dùng `http://localhost:3000/sidebar/`; khi deploy, đặt `
 ## Kiểm tra thủ công
 
 1. Mở sidebar, nhấn **Dừng bot trả lời** và kiểm tra trạng thái hiện `Bot đang tạm dừng`.
-2. Gửi một tin nhắn từ người còn lại trong Teams. Bot không gửi câu trả lời và console có `Manual-mode Teams message recorded`.
-3. Gửi một phản hồi thủ công từ tài khoản đang chạy bot. Console có `Manual Teams reply recorded`.
+2. Với chat thử nghiệm được phép, gửi một tin nhắn từ người còn lại. Nếu đọc được mã DOM, bot không tự trả lời và console ghi `Manual-mode Teams message recorded`; nếu không đọc được mã, bot bỏ qua tin.
+3. Phản hồi thủ công từ tài khoản operator không được tự gắn vào transcript vì chưa xác minh được đích chat.
 4. Kiểm tra PostgreSQL:
 
    ```sql
-   SELECT user_id, role, content, created_at
-   FROM messages
-   ORDER BY created_at DESC
+   SELECT m.conversation_id, m.role, m.content, m.created_at
+   FROM messages m
+   JOIN conversations c ON c.id = m.conversation_id
+   WHERE c.identity_scope = 'local-v1'
+   ORDER BY m.created_at DESC
    LIMIT 20;
    ```
 
-   Hai tin nhắn phải xuất hiện theo thứ tự `user` rồi `assistant`.
+   Tin đến có mã DOM xuất hiện với `role = 'user'` trong conversation transcript riêng; không dùng dữ liệu thật trong kiểm thử này.
 5. Nhấn **Bật bot trả lời**, gửi tin nhắn mới; bot phải trả lời lại như trước.
 
-## Deploy
+## Giới hạn triển khai
 
-Selenium vẫn cần chạy trên máy local hoặc một VM giữ phiên đăng nhập Teams. Tuy nhiên API, PostgreSQL và control panel có thể deploy độc lập. Trên máy chạy Selenium, trỏ hai biến về domain deploy:
-
-```env
-AGENT_API_BASE_URL=https://bot.example.edu.vn
-CONTROL_PANEL_URL=https://bot.example.edu.vn/sidebar/
-BOT_INSTANCE_ID=worker-01
-```
-
-State được lưu theo `BOT_INSTANCE_ID` trong PostgreSQL; cùng một instance sẽ giữ trạng thái sau khi API restart.
+Không thể dùng hướng dẫn trỏ trực tiếp control panel sang một máy khác với giới hạn loopback hiện tại. Cần thiết kế xác thực và cấu hình triển khai phù hợp ở Phase 6 trước khi mở rộng truy cập. State được lưu theo `BOT_INSTANCE_ID` trong PostgreSQL khi kết nối và migration sẵn sàng; nếu lưu trữ không khả dụng, service có thể dùng memory.
 
 ## Lưu ý vận hành
 
-- Trang điều khiển không có xác thực; chỉ dùng trên máy local hoặc mạng tin cậy. Không public cổng API ra Internet trước khi bổ sung bảo vệ cho endpoint `/bot-control/*`.
+- Trang điều khiển, endpoint control và `/ai/reply` chỉ nhận loopback nhưng không xác thực người dùng local. Không coi reverse proxy là bằng chứng đã bảo vệ truy cập; cần đường Teams xác thực và kiểm soát truy cập trước khi mở rộng sử dụng.

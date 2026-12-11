@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Local Test Console</title>
+    <link rel="stylesheet" href="tester.css">
+  </head>
+  <body>
+    <main class="console">
+      <header class="console-header">
+        <div>
+          <p class="eyebrow">HUST Course Advisor</p>
+          <h1>Local Test Console</h1>
+          <p class="subtitle">Gửi tin trực tiếp vào cùng Agent API mà Teams Selenium đang sử dụng.</p>
+        </div>
+        <div id="health-status" class="health-status" role="status" aria-live="polite">Đang kiểm tra API…</div>
+      </header>
+
+      <section class="setup" aria-labelledby="setup-heading">
+        <div class="section-heading">
+          <h2 id="setup-heading">Phiên test</h2>
+          <button id="clear-display" class="text-button" type="button">Xóa hiển thị</button>
+        </div>
+        <div class="setup-fields">
+          <label>
+            <span>Chế độ</span>
+            <select id="source-mode">
+              <option value="api">Safe test</option>
+              <option value="teams">Mirror Teams</option>
+            </select>
+          </label>
+          <label>
+            <span>User test</span>
+            <input id="user-key" type="text" value="local-tester" maxlength="512" autocomplete="off">
+          </label>
+          <label class="replay-option">
+            <input id="replay-message" type="checkbox">
+            <span>Dùng lại message ID gần nhất để test duplicate</span>
+          </label>
+        </div>
+        <p id="mode-hint" class="hint">Safe test dùng source API và user thử nghiệm; đây không phải danh tính đã xác thực.</p>
+      </section>
+
+      <section class="quick-tests" aria-labelledby="quick-tests-heading">
+        <div class="section-heading">
+          <h2 id="quick-tests-heading">Câu test nhanh</h2>
+          <span class="muted">Gửi qua đúng Agent API</span>
+        </div>
+        <div class="quick-test-list">
+          <button type="button" data-message="Tìm môn: Em muốn học cách vi xử lý giao tiếp với cảm biến">Tìm môn theo nhu cầu</button>
+          <button type="button" data-message="/csv 1DL242">Tra CSV 1DL242</button>
+          <button type="button" data-message="IT4210 học gì?">IT4210 học gì?</button>
+          <button type="button" data-message="Điều kiện để học IT4735 là gì?">Điều kiện IT4735</button>
+          <button type="button" data-message="Vẽ cây IT3030">Vẽ cây IT3030</button>
+          <button type="button" data-message="Giải thích REST API là gì?">REST API</button>
+        </div>
+      </section>
+
+      <section class="chat-shell" aria-label="Hội thoại kiểm thử">
+        <div id="transcript" class="transcript" aria-live="polite" aria-label="Lịch sử gửi và nhận">
+          <p class="empty-state">Gửi một tin nhắn để bắt đầu test.</p>
+        </div>
+        <form id="message-form" class="composer">
+          <label class="sr-only" for="message-input">Tin nhắn kiểm thử</label>
+          <textarea id="message-input" rows="3" maxlength="4000" placeholder="Nhập câu hỏi để test bot…" required></textarea>
+          <button id="send-button" type="submit">Gửi và nhận reply</button>
+        </form>
+        <p id="request-notice" class="request-notice" role="status" aria-live="polite"></p>
+      </section>
+
+      <section class="response-info" aria-labelledby="response-heading">
+        <div class="section-heading">
+          <h2 id="response-heading">Kết quả request gần nhất</h2>
+          <span id="response-summary" class="muted">Chưa có request</span>
+        </div>
+        <dl id="response-metadata" class="metadata">
+          <div><dt>Intent</dt><dd>—</dd></div>
+          <div><dt>Tool</dt><dd>—</dd></div>
+          <div><dt>Latency</dt><dd>—</dd></div>
+          <div><dt>Request ID</dt><dd>—</dd></div>
+        </dl>
+        <div id="course-links" class="course-links" hidden></div>
+      </section>
+    </main>
+    <script src="tester.js"></script>
+  </body>
+</html>

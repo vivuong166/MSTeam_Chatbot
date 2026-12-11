@@ -17,6 +17,8 @@ export type AiReplyResponse = {
   intent: AgentIntent;
   toolUsed: AgentTool;
   courseLinks?: string[];
+  understandingMode?: "gemini" | "rules" | "fallback";
+  understandingReason?: "quota" | "gemini_rate_limit" | "timeout" | "invalid" | "unavailable" | "truncated";
 };
 
 export type ApiErrorResponse = {

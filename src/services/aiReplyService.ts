@@ -15,9 +15,10 @@ import {
 import { AppError } from "../utils/appError";
 import { createDeduplicationKey } from "../utils/deduplication";
 import { logger } from "../utils/logger";
+import { localConversationKey } from "../identity/localIdentity";
 
 export type PreparedAiReplyRequest = AiReplyRequest & {
-  identityType: ConversationIdentityType;
+  identityType: "anonymous";
 };
 
 export type ProcessedAiReply = {
@@ -68,7 +69,7 @@ function isAgentIntent(value: AgentIntent | null): value is AgentIntent {
 }
 
 function isAgentTool(value: AgentTool | null): value is AgentTool {
-  return value === "search_courses" ||
+  return value === "course_discovery" || value === "csv_catalog" || value === "program_catalog" || value === "search_courses" ||
     value === "course_dependency_tree" ||
     value === "course_group_tree" ||
     value === "none";
@@ -119,8 +120,8 @@ export class AiReplyService {
     const requestId = this.createRequestId();
     const conversation = await this.conversations.getOrCreate(
       input.source,
-      input.userKey,
-      input.identityType
+      localConversationKey(input.source, input.userKey, "agent"),
+      "anonymous"
     );
     const start = await this.interactions.start({
       requestId,
@@ -129,7 +130,7 @@ export class AiReplyService {
       ...(input.messageId ? { sourceMessageId: input.messageId } : {}),
       deduplicationKey: createDeduplicationKey({
         source: input.source,
-        userKey: input.userKey,
+        userKey: conversation.id,
         ...(input.messageId ? { messageId: input.messageId } : {}),
         text: input.text,
         now: startedAt
@@ -148,7 +149,7 @@ export class AiReplyService {
 
     try {
       const agentReply = await this.agent.reply({
-        userId: input.userKey,
+        userId: conversation.id,
         message: input.text,
         conversationId: conversation.id
       });

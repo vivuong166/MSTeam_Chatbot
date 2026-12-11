@@ -19,6 +19,16 @@ function readNonNegativeInteger(value: string | undefined, fallback: number): nu
   return Number.isInteger(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
+function readBoolean(value: string | undefined, fallback: boolean): boolean {
+  if (value === "true") {
+    return true;
+  }
+  if (value === "false") {
+    return false;
+  }
+  return fallback;
+}
+
 const agentApiBaseUrl = (process.env.AGENT_API_BASE_URL || "http://localhost:3000").replace(/\/+$/, "");
 const agentPublicBaseUrl = (
   process.env.AGENT_PUBLIC_BASE_URL || agentApiBaseUrl
@@ -63,6 +73,10 @@ export const env = {
   },
   controlPanel: {
     url: process.env.CONTROL_PANEL_URL || `${agentApiBaseUrl}/sidebar/`
+  },
+  testConsole: {
+    enabled: readBoolean(process.env.LOCAL_TEST_CONSOLE_ENABLED, process.env.NODE_ENV !== "production"),
+    url: process.env.TEST_CONSOLE_URL || `${agentApiBaseUrl}/tester/`
   },
   admin: {
     apiKey: process.env.ADMIN_API_KEY

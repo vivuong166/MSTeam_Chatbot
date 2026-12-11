@@ -1,14 +1,34 @@
 import { intentRouter, type IntentRoute } from "./intentRouter";
-import { buildCoursePrompt } from "./promptBuilder";
+import { getCsvCatalogRows, parseCatalogQuestion, replyFromCsv, replyForExactCourseName } from "../services/csvCatalog";
+import { moduleQuery, programQuery, replyFromPrograms } from "../services/programReply";
+import { replyFromConditionMentions } from "../services/conditionReply";
+import { isForwardConditionGraphQuestion, replyFromForwardConditionGraph } from "../services/conditionForwardReply";
+import { interactionRepository } from "../repositories/interactionRepository";
+import { searchRelevant, renderDiscovery, renderExcerpts, type Discovery } from "../../rag/search";
 import type { AgentAudit, AgentIntent, AgentReply, AgentTool } from "../domain/agent";
 import type { ChatRequest } from "../domain/chat";
 import type { ChatMessage, ChatRole } from "../domain/chat";
 import type { CourseSearchResult } from "../domain/course";
 import { messageRepository } from "../repositories/messageRepository";
-import { geminiClient, type GenerationResult } from "../services/geminiClient";
+import {
+  geminiClient,
+  type GenerationOptions,
+  type GenerationResult
+} from "../services/geminiClient";
 import { ToolHubError, toolHubClient } from "../services/toolhubClient";
-import { svgTreeStore } from "../services/svgTreeStore";
+import { conditionTreeSvgStore, treeImageStore } from "../services/treeImageStore";
+import { queryConditionGraph } from "../services/conditionGraph";
+import { findConditionMentions } from "../services/conditionReferences";
+import { renderConditionTreesSvg } from "../services/conditionTreeSvg";
+import { resolveModuleSelection, resolveProgramScope, resolveProgramSelection, resolveSavedProgramScope, type ProgramScope } from "../services/programScope";
+import { normalizeProgramText } from "../services/programCatalog";
+import { conversationContextRepository, type ConversationContext, type ConversationContextStore,
+  type ProgramSelection } from "../repositories/conversationContextRepository";
+import { asksAboutCurrentCourse, bareCourseSelection, explicitScope, scopeChoice, withCourseContext } from "./conversationFollowUp";
+import { ConversationTurnQueue } from "./conversationTurnQueue";
+import { normalizeSpacedCourseCodes, parseSemanticInterpretation, semanticQuestion } from "./semanticUnderstanding";
 import { tokenBudget } from "../services/tokenBudget";
+import { botControlService, type BotRuntimeSettings } from "../control/botControlService";
 import { env } from "../config/env";
 import { logger } from "../utils/logger";
 
@@ -18,41 +38,52 @@ type MessageRepository = {
 };
 
 type GeminiClient = {
-  generate(history: ChatMessage[], message: string): Promise<GenerationResult>;
+  generate(
+    history: ChatMessage[],
+    message: string,
+    options?: GenerationOptions
+  ): Promise<GenerationResult>;
 };
 
 type ToolHubClient = {
   searchCourses(query: string): Promise<CourseSearchResult[]>;
   getCourseDependencyTree(courseCode: string): Promise<{ courseCode: string; url: string }>;
-  getCourseGroupDependencyTree(courseCodes: string[]): Promise<{ courseCodes: string[]; svg: string }>;
+  getCourseGroupDependencyTree(courseCodes: string[]): Promise<{ courseCodes: string[]; png: Buffer }>;
 };
 
-type SvgTreeStore = {
-  save(svg: string): string;
+type TreeImageStore = {
+  save(png: Buffer): string;
 };
 
 type TokenBudget = {
-  canGenerate(conversationId: string): Promise<boolean>;
+  canGenerate(conversationId: string, tokenLimit?: number, pendingTokens?: number): Promise<boolean>;
+  canGenerateGlobally?(tokenLimit: number, pendingTokens?: number): Promise<boolean>;
+};
+
+type RuntimeSettingsProvider = {
+  getRuntimeSettings(): Promise<BotRuntimeSettings>;
 };
 
 type ChatServiceDependencies = {
+  lastCsvCourse?: (conversationId: string) => Promise<string | undefined>;
+  discover?: typeof searchRelevant;
   messageRepository?: MessageRepository;
   geminiClient?: GeminiClient;
   toolHubClient?: ToolHubClient;
-  svgTreeStore?: SvgTreeStore;
+  treeImageStore?: TreeImageStore;
   tokenBudget?: TokenBudget;
+  runtimeSettingsProvider?: RuntimeSettingsProvider;
+  contextStore?: ConversationContextStore;
+  /** The exported production service enables this; isolated tests can inject it explicitly. */
+  useGeminiUnderstanding?: boolean;
 };
 
-const MAX_COURSE_CHOICES = 3;
+type GenerationAttempt = {
+  result: GenerationResult | null;
+  rateLimit: "per_user" | "global" | null;
+};
 
-function summarizeCourses(courses: CourseSearchResult[]): Array<Record<string, string | null>> {
-  return courses.slice(0, 5).map((course) => ({
-    courseCode: course.courseCode,
-    name: course.name,
-    credits: course.credits,
-    prerequisites: course.prerequisites
-  }));
-}
+type UnderstandingTrace = { mode: "gemini" | "rules" | "fallback"; reason?: AgentReply["understandingReason"]; result?: GenerationResult };
 
 function toolAudit(
   status: AgentAudit["status"],
@@ -62,156 +93,418 @@ function toolAudit(
   return { status, toolRequest, toolResponseSummary };
 }
 
-function normalizeCourseCode(value: string | null): string {
-  return value?.trim().toUpperCase() || "";
-}
-
-function formatCourseChoice(course: CourseSearchResult): string {
-  const code = course.courseCode || "Không rõ mã";
-  return course.name ? `${code} — ${course.name}` : code;
-}
-
-function buildAmbiguousCourseReply(courses: CourseSearchResult[]): string {
-  const choices = courses.slice(0, MAX_COURSE_CHOICES).map(formatCourseChoice);
-  return [
-    "Mình tìm thấy một số học phần có thể phù hợp:",
-    ...choices.map((choice) => `- ${choice}`),
-    "Bạn cho mình mã học phần chính xác để mình trả lời đúng nhé."
-  ].join("\n");
-}
-
 export class ChatService {
+  private readonly lastCsvCourse: (conversationId: string) => Promise<string | undefined>;
+  private readonly discover: typeof searchRelevant;
   private readonly messages: MessageRepository;
   private readonly gemini: GeminiClient;
   private readonly toolHub: ToolHubClient;
-  private readonly trees: SvgTreeStore;
+  private readonly trees: TreeImageStore;
   private readonly budget: TokenBudget;
+  private readonly runtimeSettings: RuntimeSettingsProvider;
+  private readonly contexts: ConversationContextStore;
+  private readonly useGeminiUnderstanding: boolean;
+  private readonly turnQueue = new ConversationTurnQueue();
 
   constructor(dependencies: ChatServiceDependencies = {}) {
+    this.lastCsvCourse = dependencies.lastCsvCourse ?? (id => interactionRepository.lastCsvCourse(id));
+    this.discover = dependencies.discover || searchRelevant;
     this.messages = dependencies.messageRepository || messageRepository;
     this.gemini = dependencies.geminiClient || geminiClient;
     this.toolHub = dependencies.toolHubClient || toolHubClient;
-    this.trees = dependencies.svgTreeStore || svgTreeStore;
+    this.trees = dependencies.treeImageStore || treeImageStore;
     this.budget = dependencies.tokenBudget || tokenBudget;
+    this.runtimeSettings = dependencies.runtimeSettingsProvider || botControlService;
+    this.contexts = dependencies.contextStore || conversationContextRepository;
+    this.useGeminiUnderstanding = dependencies.useGeminiUnderstanding ?? false;
   }
 
-  async reply({ userId, message, conversationId }: ChatRequest): Promise<AgentReply> {
-    const route = intentRouter.route(message);
-    const result = route.intent === "course_search"
-      ? await this.replyToCourseSearch(route, message, conversationId)
-      : route.intent === "general"
-        ? await this.replyToGeneralQuestion(userId, message, conversationId)
-        : await this.replyToDependencyTree(route);
-
-    await this.persistConversation(userId, message, result.reply);
-    return result;
+  async reply(input: ChatRequest): Promise<AgentReply> {
+    if (!input.conversationId) return this.replyCore(input, input.message);
+    const trace: UnderstandingTrace | undefined = this.useGeminiUnderstanding ? { mode: "rules" } : undefined;
+    return this.turnQueue.run(input.conversationId, async () => {
+      const response = await this.replyWithContext(input, input.conversationId!, trace);
+      if (!trace) return response;
+      const usage = trace.result?.usage;
+      return { ...response, understandingMode: trace.mode, ...(trace.reason ? { understandingReason: trace.reason } : {}),
+        ...(usage ? { audit: { ...(response.audit ?? { status: "success" as const }),
+          promptTokens: (response.audit?.promptTokens || 0) + usage.promptTokens,
+          completionTokens: (response.audit?.completionTokens || 0) + usage.completionTokens,
+          totalTokens: (response.audit?.totalTokens || 0) + usage.totalTokens,
+          ...(response.audit?.modelName || !trace.result?.modelName ? {} : { modelName: trace.result.modelName }) } } : {}) };
+    });
   }
 
-  private async replyToGeneralQuestion(
-    userId: string,
-    message: string,
-    conversationId?: string
-  ): Promise<AgentReply> {
-    const history = await this.messages.getRecent(userId);
-    const result = await this.generateWithBudget(conversationId, history, message);
-
-    if (!result) {
-      return this.rateLimitedReply("general", "none");
-    }
-
-    if (!result.ok) {
-      return this.modelErrorReply("general", "none", result);
-    }
-
-    return {
-      reply: result.reply,
-      intent: "general",
-      toolUsed: "none",
-      audit: this.generationAudit(result, "success")
-    };
+  private async contextResponse(conversationId: string, original: string, state: ConversationContext, reply: string,
+    status: "success" | "tool_error" = "success"): Promise<AgentReply> {
+    await this.persistConversation(conversationId, original, reply);
+    await this.contexts.save(conversationId, state);
+    return { intent: "course_search", toolUsed: "none", reply, audit: { status } };
   }
 
-  private async replyToCourseSearch(
-    route: IntentRoute,
-    message: string,
-    conversationId?: string
-  ): Promise<AgentReply> {
-    const query = route.searchQuery;
-    if (!query) {
-      return {
-        reply: "Bạn cho mình mã hoặc tên học phần cần tra cứu nhé.",
-        intent: "course_search",
-        toolUsed: "none",
-        audit: { status: "success" }
-      };
+  private async replyWithContext(input: ChatRequest, conversationId: string, trace?: UnderstandingTrace): Promise<AgentReply> {
+    const original = input.message;
+    const initial = intentRouter.route(original);
+    const normalized = normalizeProgramText(original);
+    const stored = await this.contexts.get(conversationId);
+    const previousCode = stored ? undefined : await this.lastCsvCourse(conversationId);
+    const state: ConversationContext = stored ?? { courses: previousCode && /^\d*[A-Z]{2,10}\d{3,6}[A-Z]?$/.test(previousCode) ? [previousCode] : [] };
+    const preserve = initial.excludedRequest || ["outside", "greeting", "availability", "eligibility"].includes(initial.kind);
+    if (/^(?:xoa|quen|lam moi) (?:ngu canh|hoi thoai|phien)(?: hien tai)?$|^(?:bat dau|tao) (?:hoi thoai|phien) moi$/.test(normalized)) {
+      return this.contextResponse(conversationId, original, { courses: [] }, "Đã xóa ngữ cảnh môn và chương trình đang dùng. Lịch sử đã lưu không bị xóa.");
+    }
+    if (/^(?:xoa|bo|quen) (?:chuong trinh|bo loc chuong trinh)(?: da chon)?$/.test(normalized)) {
+      delete state.program; delete state.pending;
+      return this.contextResponse(conversationId, original, state, "Đã bỏ chương trình và module đang chọn; ngữ cảnh môn được giữ lại.");
+    }
+    if (/^(?:xoa|bo|quen) (?:module|mo dun|bo loc module)(?: da chon)?$/.test(normalized)) {
+      if (state.program) delete state.program.moduleName;
+      delete state.pending;
+      return this.contextResponse(conversationId, original, state, "Đã bỏ module đang chọn; chương trình và ngữ cảnh môn được giữ lại.");
     }
 
-    let courses: CourseSearchResult[];
-    try {
-      courses = await this.toolHub.searchCourses(query);
-    } catch (error) {
-      const code = error instanceof ToolHubError ? error.code : "TOOLHUB_UNAVAILABLE";
-      logger.warn(`ToolHub course search failed code=${code}`);
-      return {
-        reply: "Mình chưa lấy được dữ liệu học phần từ ToolHub. Bạn vui lòng thử lại sau.",
-        intent: "course_search",
-        toolUsed: "search_courses",
-        audit: toolAudit("tool_error", { query }, { errorCode: code })
-      };
-    }
+    let effective = initial.safeText || original;
+    let scopeQuestion = effective;
+    let scopeOverride: ProgramScope | undefined;
+    let skipScopeQuestion = false;
+    const pending = state.pending;
+    const selection = bareCourseSelection(original);
 
-    if (courses.length === 0) {
-      return {
-        reply: "Mình chưa tìm thấy học phần phù hợp trên ToolHub. Bạn kiểm tra lại mã hoặc tên môn nhé.",
-        intent: "course_search",
-        toolUsed: "search_courses",
-        audit: toolAudit("success", { query }, { courses: [] })
-      };
-    }
-
-    const requestedCode = route.courseCodes[0];
-    const exactMatches = requestedCode
-      ? courses.filter((course) => normalizeCourseCode(course.courseCode) === requestedCode)
-      : [];
-
-    if (exactMatches.length !== 1) {
-      return {
-        reply: buildAmbiguousCourseReply(courses),
-        intent: "course_search",
-        toolUsed: "search_courses",
-        audit: toolAudit("success", { query }, { courses: summarizeCourses(courses) })
-      };
-    }
-
-    const toolRequest = { query };
-    const toolResponseSummary = { courses: summarizeCourses(courses) };
-    const result = await this.generateWithBudget(
-      conversationId,
-      [],
-      buildCoursePrompt(message, exactMatches[0])
-    );
-
-    if (!result) {
-      return this.rateLimitedReply("course_search", "search_courses", toolRequest, toolResponseSummary);
-    }
-
-    if (!result.ok) {
-      return this.modelErrorReply("course_search", "search_courses", result, toolRequest, toolResponseSummary);
-    }
-
-    return {
-      reply: result.reply,
-      intent: "course_search",
-      toolUsed: "search_courses",
-      audit: {
-        ...this.generationAudit(result, "success"),
-        toolRequest,
-        toolResponseSummary
+    if (!preserve && pending?.kind === "scope") {
+      const choice = scopeChoice(original);
+      if (choice) {
+        if (choice === "selected") {
+          if (!state.program) {
+            state.pending = { kind: "program", resume: { question: pending.question, codes: pending.codes } };
+            return this.contextResponse(conversationId, original, state, "Bạn chọn chương trình và phiên bản trước nhé.");
+          }
+          scopeOverride = await resolveSavedProgramScope(state.program);
+          if (scopeOverride.kind === "clarify") return this.contextResponse(conversationId, original, state, scopeOverride.reply);
+        } else scopeOverride = { kind: "all", label: "toàn bộ snapshot CSV" };
+        effective = pending.question; scopeQuestion = pending.question; skipScopeQuestion = true;
+        delete state.pending;
+      } else if (!initial.courseCodes.length && initial.kind === "clarify") {
+        return this.contextResponse(conversationId, original, state, "Bạn chọn 1 để lọc theo chương trình/module đã chọn, hoặc 2 để tra toàn bộ CSV nhé.");
+      } else delete state.pending;
+    } else if (!preserve && pending?.kind === "course" && selection) {
+      if (pending.candidates.length && !pending.candidates.includes(selection)) {
+        return this.contextResponse(conversationId, original, state, `Bạn chọn một trong các mã đã nêu: ${pending.candidates.join(", ")}. Nếu muốn tra môn khác, hãy gửi câu hỏi mới kèm mã môn.`);
       }
-    };
+      effective = withCourseContext(pending.question, selection);
+      scopeQuestion = pending.question;
+      delete state.pending;
+    } else if (!preserve && pending?.kind === "program" && !initial.courseCodes.length &&
+        !/\b(?:chuong trinh|module|mo dun)\b/.test(normalized) && initial.kind === "clarify") {
+      const resolved = await resolveProgramSelection(`Chọn chương trình ${original}`);
+      if (resolved.kind !== "selected") return this.contextResponse(conversationId, original, state,
+        resolved.kind === "clarify" ? resolved.reply : "Bạn cho mình tên chương trình cụ thể nhé.");
+      state.program = resolved.selection;
+      delete state.pending;
+      if (pending.resume) {
+        if (/\b(?:module|mo dun|khoi kien thuc)\b/.test(normalizeProgramText(pending.resume.question)) && !state.program.moduleName) {
+          state.pending = { kind: "module", resume: pending.resume };
+          const choices = await resolveModuleSelection(state.program, "");
+          return this.contextResponse(conversationId, original, state, `Đã chọn ${resolved.label}.\n${choices.kind === "clarify" ? choices.reply : "Bạn chọn module cụ thể nhé."}`);
+        }
+        effective = pending.resume.question; scopeQuestion = pending.resume.question;
+        scopeOverride = resolved; skipScopeQuestion = true;
+      } else return this.contextResponse(conversationId, original, state,
+        `Đã chọn ${resolved.label}. Đây là bộ lọc bạn chọn, chưa xác minh chương trình học của bạn.`);
+    } else if (!preserve && pending?.kind === "module" && state.program && !initial.courseCodes.length &&
+        !/\b(?:chuong trinh|module|mo dun)\b/.test(normalized) && initial.kind === "clarify") {
+      const resolved = await resolveModuleSelection(state.program, original);
+      if (resolved.kind !== "selected") return this.contextResponse(conversationId, original, state,
+        resolved.kind === "clarify" ? resolved.reply : "Bạn cho mình tên module cụ thể nhé.");
+      state.program = resolved.selection; delete state.pending;
+      if (pending.resume) {
+        effective = pending.resume.question; scopeQuestion = pending.resume.question;
+        scopeOverride = resolved; skipScopeQuestion = true;
+      } else return this.contextResponse(conversationId, original, state, `Đã chọn ${resolved.label}. Đây là bộ lọc tra cứu, chưa xác minh hồ sơ của bạn.`);
+    } else if (!preserve && pending && (initial.courseCodes.length || initial.kind !== "clarify")) {
+      delete state.pending;
+    }
+
+    if (!preserve && /^(?:chon|doi|dung|luu) chuong trinh\b/.test(normalized)) {
+      const resolved = await resolveProgramSelection(original);
+      if (resolved.kind !== "selected") {
+        state.pending = { kind: "program" };
+        return this.contextResponse(conversationId, original, state, resolved.kind === "clarify" ? resolved.reply : "Bạn cho mình tên chương trình nhé.");
+      }
+      const clearedModule = Boolean(state.program?.moduleName && !resolved.selection.moduleName);
+      state.program = resolved.selection; delete state.pending;
+      return this.contextResponse(conversationId, original, state,
+        `Đã chọn ${resolved.label}.${clearedModule ? " Đã bỏ module cũ." : ""}` +
+        (state.courses.length ? ` Môn đang hỏi (${state.courses.join(", ")}) vẫn được giữ.` : "") +
+        " Đây là bộ lọc bạn chọn, chưa xác minh chương trình học của bạn.");
+    }
+    if (!preserve && /^(?:chon|doi|dung|luu) (?:module|mo dun|khoi kien thuc)\b/.test(normalized)) {
+      if (!state.program) {
+        state.pending = { kind: "program" };
+        return this.contextResponse(conversationId, original, state, "Bạn chọn chương trình và phiên bản trước, rồi chọn module nhé.");
+      }
+      const resolved = await resolveModuleSelection(state.program, moduleQuery(original) || "");
+      if (resolved.kind !== "selected") {
+        state.pending = { kind: "module" };
+        return this.contextResponse(conversationId, original, state, resolved.kind === "clarify" ? resolved.reply : "Bạn cho mình tên module nhé.");
+      }
+      state.program = resolved.selection; delete state.pending;
+      return this.contextResponse(conversationId, original, state, `Đã chọn ${resolved.label}. Đây là bộ lọc tra cứu, chưa xác minh hồ sơ của bạn.`);
+    }
+
+    // Commands, pending answers and clearly excluded requests use the deterministic path.
+    // Do not send apparent credentials or long messages to the external model.
+    const sensitive = /\b(?:mat khau|password|passcode|ma otp|otp|api key|access token|ma xac thuc)\b/.test(normalized);
+    const command = /^(?:\/csv(?=\s|$)|csv:|\/rag(?=\s|$)|tìm môn:|tim mon:)/i.test(original.trim());
+    if (trace && !preserve && !skipScopeQuestion && !scopeOverride && effective === (initial.safeText || original) &&
+        !command && !bareCourseSelection(original) && !sensitive && original.length <= 1000) {
+      trace.mode = "fallback";
+      trace.reason = "unavailable";
+      try {
+        const modelQuestion = /\b\d*[a-z]{2,10}\s+\d{3,6}[a-z]?\b/i.test(original)
+          ? normalizeSpacedCourseCodes(original, (await getCsvCatalogRows()).map(row => row["Mã học phần"])) : original;
+        const settings = await this.runtimeSettings.getRuntimeSettings();
+        const attempt = await this.generateWithBudget(conversationId, [], JSON.stringify({ question: modelQuestion,
+          currentCourses: state.courses, hasSavedProgram: Boolean(state.program) }), settings, "understanding");
+        if (attempt.result) trace.result = attempt.result;
+        if (attempt.rateLimit) trace.reason = "quota";
+        if (attempt.result && !attempt.result.ok) trace.reason = attempt.result.code === "MODEL_RATE_LIMITED" ? "gemini_rate_limit"
+          : attempt.result.code === "MODEL_TIMEOUT" ? "timeout" : attempt.result.code === "OUTPUT_TRUNCATED" ? "truncated" : "unavailable";
+        if (attempt.result?.ok) {
+          trace.reason = "invalid";
+          const plan = parseSemanticInterpretation(attempt.result.reply, modelQuestion);
+          const understood = plan && semanticQuestion(plan, modelQuestion);
+          if (understood) {
+            trace.mode = "gemini";
+            delete trace.reason;
+            if ("clarification" in understood) return this.contextResponse(conversationId, original, state,
+              understood.clarification === "scope" ? "Bạn cho mình tên chương trình hoặc module cụ thể để tra nhé."
+                : understood.clarification === "discovery_scope" ? "Mình chưa thể tìm môn theo nội dung trong riêng chương trình/module này. Bạn có thể hỏi một môn cụ thể hoặc tìm trên toàn bộ nguồn đã nhập."
+                  : "Mình chưa rõ bạn muốn tra môn, điều kiện hay thông tin nào. Bạn nói rõ hơn một chút nhé.");
+            if ("outside" in understood) return this.contextResponse(conversationId, original, state,
+              "Mình hỗ trợ tra cứu học phần HUST và điều kiện học phần. Bạn có thể hỏi về một môn cụ thể nhé.");
+            effective = understood.question;
+            scopeQuestion = understood.scopeQuestion;
+          }
+        }
+      } catch {
+        // Keep the existing deterministic path when model, budget or settings are unavailable.
+      }
+    }
+
+    let route = intentRouter.route(effective);
+    if (trace?.mode === "fallback" && route.kind === "course" && route.courseCodes.length === 1 &&
+        /\b(?:mon nao|hoc phan nao)\b/.test(normalized) && !parseCatalogQuestion(original).fields.length) {
+      return this.contextResponse(conversationId, original, state,
+        `Bạn đang muốn xem điều kiện để học ${route.courseCodes[0]}, hay các học phần có ${route.courseCodes[0]} trong điều kiện?`);
+    }
+    if (!preserve && asksAboutCurrentCourse(effective, route)) {
+      if (state.courses.length !== 1) {
+        if (effective.length > 1000) return this.contextResponse(conversationId, original, state, "Bạn cho mình mã môn và câu hỏi ngắn hơn nhé.");
+        state.pending = { kind: "course", question: effective, candidates: [...state.courses] };
+        const question = state.courses.length
+          ? `Bạn muốn hỏi về môn nào: ${state.courses.join(", ")}? Bạn trả lời bằng mã môn nhé.`
+          : "Bạn muốn hỏi về học phần nào? Cho mình mã hoặc tên môn nhé.";
+        return this.contextResponse(conversationId, original, state, question);
+      }
+      effective = withCourseContext(effective, state.courses[0]);
+      route = intentRouter.route(effective);
+    }
+
+    const scopeIntent = explicitScope(scopeQuestion);
+    if (!preserve && !scopeOverride && scopeIntent === "all") scopeOverride = { kind: "all", label: "toàn bộ snapshot CSV" };
+    if (!preserve && !scopeOverride && scopeIntent === "relative" && state.program && !state.program.moduleName &&
+        /\b(?:module|mo dun|khoi kien thuc)\b/.test(normalizeProgramText(scopeQuestion))) {
+      if (effective.length > 1000 || route.courseCodes.length > 8) return this.contextResponse(conversationId, original, state, "Bạn cho mình câu hỏi ngắn hơn để chọn module nhé.");
+      state.pending = { kind: "module", resume: { question: effective, codes: route.courseCodes } };
+      const choices = await resolveModuleSelection(state.program, "");
+      return this.contextResponse(conversationId, original, state, choices.kind === "clarify" ? choices.reply : "Bạn chọn module cụ thể nhé.");
+    }
+    if (!preserve && !scopeOverride && scopeIntent === "relative" && state.program) {
+      scopeOverride = await resolveSavedProgramScope(state.program);
+      if (scopeOverride.kind === "clarify") return this.contextResponse(conversationId, original, state, scopeOverride.reply);
+    }
+    if (!preserve && !scopeOverride && scopeIntent === "named" && state.program &&
+        !programQuery(scopeQuestion) && moduleQuery(scopeQuestion)) {
+      scopeOverride = await resolveModuleSelection(state.program, moduleQuery(scopeQuestion)!);
+      if (scopeOverride.kind === "clarify") return this.contextResponse(conversationId, original, state, scopeOverride.reply);
+    }
+    if (!preserve && !scopeOverride && scopeIntent === "relative" && !state.program &&
+        (route.kind === "reverse" || route.kind === "program" || route.intent === "course_dependency_tree" ||
+         route.intent === "course_group_tree" || isForwardConditionGraphQuestion(effective))) {
+      if (effective.length > 1000) return this.contextResponse(conversationId, original, state, "Bạn cho mình câu hỏi ngắn hơn để chọn chương trình nhé.");
+      state.pending = { kind: "program", resume: { question: effective, codes: route.courseCodes } };
+      const choices = await resolveProgramScope(scopeQuestion);
+      return this.contextResponse(conversationId, original, state, choices.kind === "clarify" ? choices.reply : "Bạn chọn chương trình và phiên bản trước nhé.");
+    }
+    if (!preserve && !skipScopeQuestion && route.kind === "reverse" && route.courseCodes.length === 1 && state.program && !scopeIntent) {
+      if (effective.length > 1000) return this.contextResponse(conversationId, original, state, "Bạn cho mình câu hỏi ngắn hơn để chọn phạm vi nhé.");
+      const saved = await resolveSavedProgramScope(state.program);
+      if (saved.kind !== "selected") return this.contextResponse(conversationId, original, state,
+        saved.kind === "clarify" ? saved.reply : "Bạn chọn lại chương trình nhé.");
+      let rows: Awaited<ReturnType<typeof getCsvCatalogRows>>;
+      try { rows = await getCsvCatalogRows(); }
+      catch { return this.contextResponse(conversationId, original, state, "Mình chưa đọc được dữ liệu học phần. Bạn vui lòng thử lại sau.", "tool_error"); }
+      const code = route.courseCodes[0];
+      state.courses = rows.filter(row => row["Mã học phần"].toUpperCase() === code).length === 1 &&
+        !rows.some(row => row["Mã học phần"].toUpperCase() === `${code}?`) ? [code] : [];
+      state.pending = { kind: "scope", question: effective, codes: route.courseCodes };
+      return this.contextResponse(conversationId, original, state,
+        `Bạn muốn xem các môn theo chương trình đã chọn hay toàn bộ CSV?\n1. ${saved.label}\n2. Toàn bộ snapshot CSV\nBạn trả lời 1 hoặc 2, hoặc nói “theo chương trình” hay “toàn bộ” nhé.`);
+    }
+
+    if (!preserve && !scopeOverride && !scopeIntent && !state.program && route.kind === "reverse") {
+      scopeOverride = { kind: "all", label: "toàn bộ snapshot CSV (chưa chọn chương trình cho hội thoại này)" };
+    }
+
+    const scopeWords = normalizeProgramText(scopeQuestion);
+    const savedProgramForModule = scopeIntent === "named" && !programQuery(scopeQuestion) &&
+      /\b(?:module|mo dun|khoi kien thuc)\b/.test(scopeWords) && !/\bchuong trinh\b/.test(scopeWords);
+    const temporaryProgramMention = !preserve && !skipScopeQuestion &&
+      scopeIntent === "named" && Boolean(programQuery(scopeQuestion) || moduleQuery(scopeQuestion));
+    const response = await this.replyCore({ ...input, message: effective }, original, scopeOverride,
+      !scopeIntent || scopeIntent === "relative" || savedProgramForModule ? state.program : undefined,
+      temporaryProgramMention, trace?.result?.usage?.totalTokens || 0);
+    if (!preserve) {
+      const summary = response.audit?.toolResponseSummary as { courseCode?: unknown; total?: unknown; candidates?: unknown } | undefined;
+      if (response.toolUsed === "csv_catalog" && route.courseCodes.length === 0 && typeof summary?.courseCode === "string") {
+        state.courses = [summary.courseCode.toUpperCase()]; delete state.pending;
+      } else if (response.toolUsed === "csv_catalog" && route.courseCodes.length === 0 &&
+          typeof summary?.total === "number" && summary.total > 1 && Array.isArray(summary.candidates)) {
+        const candidates = [...new Set(summary.candidates.filter((code): code is string => typeof code === "string" && /^\d*[A-Z]{2,10}\d{3,6}[A-Z]?$/.test(code)))].slice(0, 8);
+        state.courses = [];
+        if (candidates.length && effective.length <= 1000) state.pending = { kind: "course", question: effective, candidates };
+      } else if (route.courseCodes.length && ["course", "comparison", "reverse", "program", "follow_up"].includes(route.kind)) {
+        const requested = route.courseCodes.slice(0, 9);
+        try {
+          const rows = await getCsvCatalogRows();
+          const valid = requested.length <= 8 && requested.every(code =>
+            rows.filter(row => row["Mã học phần"].toUpperCase() === code).length === 1 &&
+            !rows.some(row => row["Mã học phần"].toUpperCase() === `${code}?`));
+          state.courses = valid ? requested : [];
+        } catch { state.courses = []; }
+      }
+      await this.contexts.save(conversationId, state);
+    } else if (!stored) await this.contexts.save(conversationId, state);
+    return response;
   }
 
-  private async replyToDependencyTree(route: IntentRoute): Promise<AgentReply> {
+  private async replyCore({ message, conversationId }: ChatRequest, originalMessage: string,
+    scopeOverride?: ProgramScope, selection?: ProgramSelection, temporaryProgramMention = false,
+    pendingTokens = 0): Promise<AgentReply> {
+    const route = intentRouter.route(message);
+    if (route.kind === "clarify" && !route.excludedRequest) {
+      const exact = await replyForExactCourseName(message);
+      if (exact) {
+        await this.persistConversation(conversationId, originalMessage, exact.reply);
+        return exact;
+      }
+    }
+    const fixedReplies: Partial<Record<typeof route.kind, string>> = {
+      greeting: "Chào bạn! Mình hỗ trợ tra cứu thông tin, điều kiện và cây học phần HUST.",
+      outside: "Mình chỉ hỗ trợ tra cứu học phần HUST và điều kiện học phần. Bạn có thể hỏi về một môn cụ thể nhé.",
+      clarify: route.excludedRequest
+        ? "Mình chỉ hỗ trợ tra cứu học phần. Bạn vui lòng tách câu hỏi về môn học khỏi yêu cầu khác nhé."
+        : "Bạn muốn tra cứu học phần hoặc điều kiện của môn nào? Cho mình thêm thông tin nhé.",
+      comparison: route.courseCodes.length < 2 ? "Bạn cho mình ít nhất hai mã học phần cần so sánh nhé." : undefined,
+      availability: "Mình chưa có dữ liệu xác thực về học kỳ hoặc lớp đang mở.",
+      eligibility: "Mình chưa có kết quả học tập của bạn để kết luận đủ điều kiện đăng ký. Bạn có thể hỏi điều kiện của môn cụ thể."
+    };
+    const fixed = fixedReplies[route.kind];
+    if (fixed) {
+      const reply = fixed + (route.excludedRequest ? " Mình không xử lý yêu cầu ngoài phạm vi tra cứu học phần." : "");
+      await this.persistConversation(conversationId, originalMessage, reply);
+      return { intent: route.intent, toolUsed: "none", reply, audit: { status: "success" } };
+    }
+    const safeMessage = route.safeText;
+    const addScopeNotice = (result: AgentReply): AgentReply => {
+      const summary = result.audit?.toolResponseSummary as { total?: unknown } | undefined;
+      const request = result.audit?.toolRequest as { scope?: unknown } | undefined;
+      const notices: string[] = [];
+      const hasProgramResult = result.toolUsed === "program_catalog" && typeof summary?.total === "number";
+      const hasScopedGraph = result.toolUsed === "csv_catalog" && typeof request?.scope === "string" &&
+        request.scope !== "toàn bộ snapshot CSV";
+      if (temporaryProgramMention && result.audit?.status === "success" && (hasProgramResult || hasScopedGraph)) {
+        notices.push("Tên chương trình/module trong câu hỏi chỉ dùng cho lượt này; bộ lọc đã lưu không thay đổi. Để ghi nhớ, gửi “Chọn chương trình [tên]” hoặc “Chọn module [tên]”.");
+      }
+      if (route.excludedRequest) notices.push("Mình không xử lý yêu cầu ngoài phạm vi tra cứu học phần.");
+      return notices.length ? { ...result, reply: [result.reply, ...notices].join("\n") } : result;
+    };
+    if (route.kind === "reverse") {
+      const response = addScopeNotice(await replyFromConditionMentions(safeMessage, route.courseCodes, scopeOverride));
+      await this.persistConversation(conversationId, originalMessage, response.reply);
+      return response;
+    }
+    if (route.intent === "course_search" && (route.kind === "course" || route.kind === "program") &&
+        isForwardConditionGraphQuestion(safeMessage)) {
+      const response = addScopeNotice(await replyFromForwardConditionGraph(safeMessage, route.courseCodes, scopeOverride));
+      await this.persistConversation(conversationId, originalMessage, response.reply);
+      return response;
+    }
+    if (route.kind === "program") {
+      const response = addScopeNotice(await replyFromPrograms(safeMessage, route.courseCodes, undefined, selection));
+      await this.persistConversation(conversationId, originalMessage, response.reply);
+      return response;
+    }
+    const command = /^(?:\/csv(?=\s|$)|csv:)\s*([\s\S]*)$/i.exec(safeMessage.trim());
+    const needs = /^(?:\/rag(?=\s|$)|(?:tìm môn|tim mon):)\s*([\s\S]*)$/i.exec(safeMessage.trim());
+    const question = command ? command[1].trim() : safeMessage;
+    const fieldOnly = parseCatalogQuestion(question).followUp;
+    const previousCode = conversationId && fieldOnly
+      ? await this.lastCsvCourse(conversationId) : undefined;
+    if (command || fieldOnly || (!needs && route.intent === "course_search")) {
+      const result: AgentReply = fieldOnly && !command && !previousCode
+        ? { intent: "course_search", toolUsed: "none", reply: "Bạn muốn hỏi về học phần nào? Cho mình mã hoặc tên môn nhé." }
+        : await replyFromCsv(question, undefined, previousCode);
+      const response = addScopeNotice(result);
+      await this.persistConversation(conversationId, originalMessage, response.reply);
+      return response;
+    }
+    const settings = await this.runtimeSettings.getRuntimeSettings();
+    if (needs) {
+      const result = await this.replyToDiscovery(needs[1].trim(), conversationId, settings, pendingTokens);
+      const response = addScopeNotice(result);
+      await this.persistConversation(conversationId, originalMessage, response.reply);
+      return response;
+    }
+    const result = await this.replyToDependencyTree(route, safeMessage, scopeOverride);
+
+    const response = addScopeNotice(result);
+    await this.persistConversation(conversationId, originalMessage, response.reply);
+    return response;
+  }
+
+  private async replyToDiscovery(query: string, conversationId: string | undefined,
+    settings: BotRuntimeSettings, pendingTokens = 0): Promise<AgentReply> {
+    const base = { intent: "course_search", toolUsed: "course_discovery" } as const;
+    if (!query) return { ...base, toolUsed: "none", reply: "Gửi Tìm môn: kèm kỹ năng bạn muốn học." };
+    let data: Discovery;
+    try {
+      data = await this.discover(query);
+    } catch {
+      return { ...base, reply: "Chưa đọc được dữ liệu học phần. Bạn vui lòng thử lại sau.",
+        audit: toolAudit("tool_error", { query }, { errorCode: "INDEX_UNAVAILABLE" }) };
+    }
+    const summary = { source: data.source, date: data.date, codes: data.hits.map(hit => hit.code) };
+    if (!data.hits.length) return { ...base, reply: renderDiscovery("[]", data),
+      audit: toolAudit("success", { query }, summary) };
+    const prompt = JSON.stringify({ need: query, evidence: data.hits });
+    const attempt = await this.generateWithBudget(conversationId, [], prompt, settings, "discovery", pendingTokens);
+    if (!attempt.result) return { ...this.rateLimitedReply(base.intent, base.toolUsed, attempt.rateLimit, { query }, summary),
+      reply: renderExcerpts(data) };
+    if (!attempt.result.ok) return {
+      ...this.modelErrorReply(base.intent, base.toolUsed, attempt.result, { query }, summary),
+      reply: renderExcerpts(data)
+    };
+    const audit = { ...this.generationAudit(attempt.result, "success"), toolRequest: { query }, toolResponseSummary: summary };
+    try {
+      return { ...base, reply: renderDiscovery(attempt.result.reply, data), audit };
+    } catch {
+      return { ...base, reply: renderExcerpts(data),
+        audit: { ...audit, status: "model_error" } };
+    }
+  }
+
+  private async replyToDependencyTree(route: IntentRoute, message: string, scopeOverride?: ProgramScope): Promise<AgentReply> {
     if (route.courseCodes.length === 0) {
       return {
         reply: "Bạn cho mình mã học phần để vẽ cây phụ thuộc nhé.",
@@ -230,11 +523,67 @@ export class ChatService {
       };
     }
 
+    const normalized = message.toLocaleLowerCase("vi-VN").normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d");
+    if (!/\b(?:toolhub|cay cu)\b/.test(normalized)) {
+      if (route.courseCodes.length > 4) {
+        return { reply: "Bạn chọn tối đa 4 mã học phần để vẽ trong một lần nhé.", intent: route.intent, toolUsed: "none" };
+      }
+      const match = normalized.match(/\b(\d+)\s+tang\b/);
+      const depth = match ? Number(match[1]) : /\b(?:nhieu tang|gian tiep)\b/.test(normalized) ? 3 : 2;
+      if (!Number.isSafeInteger(depth) || depth < 1 || depth > 8) {
+        return { reply: "Bạn chọn độ sâu từ 1 đến 8 tầng để vẽ cây nhé.", intent: route.intent, toolUsed: "none" };
+      }
+      try {
+        const scope = scopeOverride ?? await resolveProgramScope(message);
+        if (scope.kind === "clarify") return { reply: scope.reply, intent: route.intent, toolUsed: "none" };
+        if (scope.kind === "selected") {
+          const missingInProgram = route.courseCodes.filter(code => !scope.destinationCodes.has(code));
+          if (missingInProgram.length) return {
+            reply: `Không tìm thấy ${missingInProgram.join(", ")} trong ${scope.label}. Bạn kiểm tra lại chương trình/module; kết quả này không loại trừ chương trình khác.`,
+            intent: route.intent, toolUsed: "none"
+          };
+        }
+        for (const code of route.courseCodes) {
+          const check = await findConditionMentions(code, { limit: 1 });
+          if (check.hasQuestionMarkVariant) return { reply: `Nguồn có cả ${code} và ${code}?. Bạn vui lòng xác minh mã trước khi vẽ cây.`, intent: route.intent, toolUsed: "none" };
+        }
+        const graphs = await Promise.all(route.courseCodes.map(code =>
+          queryConditionGraph(code, { direction: "forward", maxDepth: depth, maxNodes: 100 })));
+        const missing = graphs.filter(graph => graph.nodes.find(node => node.code === graph.root)?.status === "missing");
+        const ambiguous = graphs.filter(graph => graph.nodes.find(node => node.code === graph.root)?.status === "ambiguous");
+        if (missing.length || ambiguous.length) return {
+          reply: [missing.length ? `Chưa tìm thấy mã trong CSV: ${missing.map(graph => graph.root).join(", ")}.` : "",
+            ambiguous.length ? `Mã trùng trong CSV, cần kiểm tra: ${ambiguous.map(graph => graph.root).join(", ")}.` : ""].filter(Boolean).join(" "),
+          intent: route.intent, toolUsed: "csv_catalog", audit: { status: "success" }
+        };
+        const svg = Buffer.from(renderConditionTreesSvg(graphs, depth), "utf8");
+        const treeId = conditionTreeSvgStore.save(svg);
+        const treeUrl = `${env.agentApi.publicBaseUrl}/ai/course-trees/${treeId}.svg`;
+        return {
+          reply: `Cây điều kiện từ CSV ngày 26/10/2026, tối đa ${depth} tầng (link có hiệu lực 15 phút): ${treeUrl}\n` +
+            (scope.kind === "selected" ? `Môn gốc thuộc ${scope.label}; các điều kiện ngoài chương trình vẫn được giữ.\n` : "") +
+            "Cây thể hiện VÀ/HOẶC và loại điều kiện; dữ liệu có thể thiếu hoặc bị giới hạn.",
+          intent: route.intent, toolUsed: "csv_catalog", courseLinks: [treeUrl],
+          audit: toolAudit("success", { courseCodes: route.courseCodes, depth, scope: scope.label },
+            { source: "courses.20261026 1.csv", delivery: "temporary_api_svg_link", nodes: graphs.map(graph => graph.nodes.length) })
+        };
+      } catch (error) {
+        logger.warn(`CSV condition tree failed code=${(error as NodeJS.ErrnoException)?.code || "TREE_ERROR"}`);
+        return { reply: "Mình chưa thể tạo cây từ CSV. Bạn vui lòng thử lại sau.", intent: route.intent,
+          toolUsed: "csv_catalog", audit: { status: "tool_error", toolRequest: { courseCodes: route.courseCodes } } };
+      }
+    }
+
+    if (/\b(?:chuong trinh|module|mo dun|khoi kien thuc)\b/.test(normalized)) {
+      return { reply: "Ảnh ToolHub cũ chưa hỗ trợ lọc theo chương trình/module. Bạn hãy yêu cầu cây CSV để kiểm tra phạm vi.", intent: route.intent, toolUsed: "none" };
+    }
+
     try {
       if (route.intent === "course_dependency_tree") {
         const tree = await this.toolHub.getCourseDependencyTree(route.courseCodes[0]);
         return {
-          reply: `Cây phụ thuộc của ${tree.courseCode}: ${tree.url}`,
+          reply: `Cây phụ thuộc của ${tree.courseCode}: ${tree.url}\nẢnh tham khảo từ ToolHub; chưa xác minh nguồn và phiên bản so với CSV.`,
           intent: route.intent,
           toolUsed: "course_dependency_tree",
           courseLinks: [tree.url],
@@ -247,19 +596,19 @@ export class ChatService {
       }
 
       const tree = await this.toolHub.getCourseGroupDependencyTree(route.courseCodes);
-      const treeId = this.trees.save(tree.svg);
-      const treeUrl = `${env.agentApi.publicBaseUrl}/ai/course-trees/${treeId}.svg`;
+      const treeId = this.trees.save(tree.png);
+      const treeUrl = `${env.agentApi.publicBaseUrl}/ai/course-trees/${treeId}.png`;
       return {
         reply:
           `Cây phụ thuộc cho nhóm ${tree.courseCodes.join(", ")} (link có hiệu lực 15 phút): ` +
-          treeUrl,
+          treeUrl + "\nẢnh tham khảo từ ToolHub; chưa xác minh nguồn và phiên bản so với CSV.",
         intent: route.intent,
         toolUsed: "course_group_tree",
         courseLinks: [treeUrl],
         audit: toolAudit(
           "success",
           { courseCodes: tree.courseCodes },
-          { courseCodes: tree.courseCodes, delivery: "temporary_api_svg_link" }
+          { courseCodes: tree.courseCodes, delivery: "temporary_api_png_link" }
         )
       };
     } catch (error) {
@@ -285,13 +634,34 @@ export class ChatService {
   private async generateWithBudget(
     conversationId: string | undefined,
     history: ChatMessage[],
-    message: string
-  ): Promise<GenerationResult | null> {
-    if (conversationId && !(await this.budget.canGenerate(conversationId))) {
-      return null;
+    message: string,
+    settings: BotRuntimeSettings,
+    purpose?: "discovery" | "understanding",
+    pendingTokens = 0
+  ): Promise<GenerationAttempt> {
+    if (
+      conversationId &&
+      !(await this.budget.canGenerate(conversationId, settings.dailyTokenLimitPerUser, pendingTokens))
+    ) {
+      return { result: null, rateLimit: "per_user" };
     }
 
-    return this.gemini.generate(history, message);
+    if (
+      settings.dailyTokenLimitGlobal > 0 &&
+      this.budget.canGenerateGlobally &&
+      !(await this.budget.canGenerateGlobally(settings.dailyTokenLimitGlobal, pendingTokens))
+    ) {
+      return { result: null, rateLimit: "global" };
+    }
+
+    return {
+      result: await this.gemini.generate(history, message, {
+        ...(purpose ? { purpose } : {}),
+        maxOutputTokens: settings.maxOutputTokens,
+        responseProfile: settings.responseProfile
+      }),
+      rateLimit: null
+    };
   }
 
   private generationAudit(
@@ -311,11 +681,14 @@ export class ChatService {
   private rateLimitedReply(
     intent: AgentIntent,
     toolUsed: AgentTool,
+    rateLimit: "per_user" | "global" | null,
     toolRequest?: unknown,
     toolResponseSummary?: unknown
   ): AgentReply {
     return {
-      reply: "Bạn đã dùng hết giới hạn token hôm nay. Vui lòng thử lại vào ngày mai.",
+      reply: rateLimit === "global"
+        ? "Bot đã đạt ngân sách Gemini hôm nay. Vui lòng thử lại vào ngày mai."
+        : "Bạn đã dùng hết giới hạn token hôm nay. Vui lòng thử lại vào ngày mai.",
       intent,
       toolUsed,
       audit: {
@@ -345,10 +718,13 @@ export class ChatService {
     };
   }
 
-  private async persistConversation(userId: string, message: string, reply: string): Promise<void> {
-    await this.messages.add(userId, "user", message);
-    await this.messages.add(userId, "assistant", reply);
+  private async persistConversation(conversationId: string | undefined, message: string, reply: string): Promise<void> {
+    // No server-resolved conversation means a stateless response, never a
+    // caller-selected userId as the owner of stored conversation history.
+    if (!conversationId) return;
+    await this.messages.add(conversationId, "user", message);
+    await this.messages.add(conversationId, "assistant", reply);
   }
 }
 
-export const chatService = new ChatService();
+export const chatService = new ChatService({ useGeminiUnderstanding: true });

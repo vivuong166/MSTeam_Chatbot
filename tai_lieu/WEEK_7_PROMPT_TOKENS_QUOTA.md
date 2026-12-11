@@ -1,5 +1,7 @@
 # Tuần 7 — Prompt log, token và quota
 
+> **Tài liệu lịch sử V1:** Mô tả yêu cầu, kết quả hoặc kịch bản tại thời điểm tuần tương ứng; không dùng các ví dụ hành vi V1 làm tiêu chí nghiệm thu V2. Khi có khác biệt, xem [kế hoạch V2](MS_TEAMS_COURSE_AGENT_V2.md) và [kiểm thử Phase 1](PHASE_1_TESTING.md). Các ô checklist là mẫu, không chứng minh kiểm thử thực tế đã đạt.
+
 ## Phạm vi đã triển khai
 
 - Mỗi interaction ghi `final_prompt`, `tool_request`, `tool_response_summary`, `model_name`, token usage, latency và status vào `chat_interactions`.
@@ -73,7 +75,7 @@ Test phải pass, gồm kiểm tra quota chặn trước khi gọi Gemini và pe
 
    Kỳ vọng: `status = success`, `model_name` có giá trị, `has_final_prompt = true`, `latency_ms` có giá trị. Token thường lớn hơn 0 nếu Gemini trả `usageMetadata`; nếu không, token là 0 một cách minh bạch.
 
-4. Gửi một câu hỏi học phần có mã rõ ràng, rồi kiểm tra `tool_request` và `tool_response_summary` có dữ liệu ToolHub đã rút gọn, không có SVG binary hoặc secret:
+4. Gửi một câu hỏi học phần có mã rõ ràng, rồi kiểm tra `tool_request` và `tool_response_summary` có dữ liệu ToolHub đã rút gọn, không có PNG binary hoặc secret:
 
    ```powershell
    $body = @{

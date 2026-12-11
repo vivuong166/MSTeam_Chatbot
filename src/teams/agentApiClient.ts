@@ -29,7 +29,8 @@ export type AgentReply = {
 export type BotControlStatus = {
   botInstanceId: string;
   autoReply: boolean;
-  mode: "automatic" | "manual";
+  testOnly: boolean;
+  mode: "automatic" | "manual" | "test_only";
   updatedAt: string;
 };
 
@@ -60,7 +61,15 @@ export class AgentApiClient {
   constructor(
     private readonly baseUrl: string,
     private readonly timeoutMs: number
-  ) {}
+  ) {
+    let parsed: URL;
+    try { parsed = new URL(baseUrl); } catch { throw new AgentApiError("Selenium Agent API URL must be local"); }
+    if (!["http:", "https:"].includes(parsed.protocol) ||
+        !["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname.toLowerCase()) ||
+        parsed.username || parsed.password) {
+      throw new AgentApiError("Selenium Agent API URL must be local");
+    }
+  }
 
   async reply(input: AgentReplyInput): Promise<AgentReply> {
     const abortController = new AbortController();
@@ -133,7 +142,10 @@ export class AgentApiClient {
       typeof data !== "object" ||
       typeof (data as BotControlStatus).botInstanceId !== "string" ||
       typeof (data as BotControlStatus).autoReply !== "boolean" ||
-      ((data as BotControlStatus).mode !== "automatic" && (data as BotControlStatus).mode !== "manual") ||
+      typeof (data as BotControlStatus).testOnly !== "boolean" ||
+      ((data as BotControlStatus).mode !== "automatic" &&
+        (data as BotControlStatus).mode !== "manual" &&
+        (data as BotControlStatus).mode !== "test_only") ||
       typeof (data as BotControlStatus).updatedAt !== "string"
     ) {
       throw new AgentApiError("Bot control API returned an invalid response", response.requestId);

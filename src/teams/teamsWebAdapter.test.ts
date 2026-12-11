@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { WebDriver } from "selenium-webdriver";
-import { TeamsAdapterError, TeamsWebAdapter } from "./teamsWebAdapter";
+import { Key, type WebDriver } from "selenium-webdriver";
+import { seleniumDeduplicationKey, TeamsAdapterError, TeamsWebAdapter } from "./teamsWebAdapter";
 
 type FakeMessage = {
   getAttribute(name: string): Promise<string | null>;
@@ -79,4 +79,33 @@ test("refreshes the Teams session during reconnect", async () => {
   await adapter.reconnect();
 
   assert.equal(refreshes, 1);
+});
+
+test("does not use a display name as a sender identifier", async () => {
+  let nameReads = 0;
+  const driver = {
+    async findElements() { return [message("mid-unknown", "Cây IT3030")]; },
+    async findElement() { return { async getAttribute() { return null; }, async getText() { nameReads++; return "Cùng tên"; } }; }
+  };
+  const result = await new TeamsWebAdapter(driver as unknown as WebDriver).getLatestMessage();
+  assert.equal(result?.senderId, null);
+  assert.equal(nameReads, 0);
+});
+
+test("does not deduplicate messages from different test senders with the same ID", () => {
+  const first = { messageId: "message-1", senderId: "teams:id-a", text: "same", direction: "external" as const };
+  assert.notEqual(seleniumDeduplicationKey(first), seleniumDeduplicationKey({ ...first, senderId: "teams:id-b" }));
+  assert.equal(seleniumDeduplicationKey(first), seleniumDeduplicationKey({ ...first }));
+});
+
+test("enters multiline text with Shift+Enter and sends once", async () => {
+  const calls: string[][] = [];
+  const input = { async click() {}, async sendKeys(...keys: string[]) { calls.push(keys); } };
+  const driver = { async findElement() { return input; } };
+  await new TeamsWebAdapter(driver as unknown as WebDriver).sendReply("Dòng đầu\r\n- Dòng hai\n\n- Dòng bốn");
+  assert.equal(calls.filter(keys => keys.length === 1 && keys[0] === Key.chord(Key.SHIFT, Key.ENTER)).length, 3);
+  assert.equal(calls.filter(keys => keys.length === 1 && keys[0] === Key.RETURN).length, 1);
+  assert.deepEqual(calls.slice(-1), [[Key.RETURN]]);
+  assert.ok(calls.some(keys => keys[0] === "Dòng đầu"));
+  assert.ok(calls.some(keys => keys[0] === "- Dòng bốn"));
 });

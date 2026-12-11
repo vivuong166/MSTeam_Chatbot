@@ -3,6 +3,7 @@ import { interactionRepository } from "../repositories/interactionRepository";
 
 type TokenUsageStore = {
   getDailyTotalTokens(conversationId: string): Promise<number>;
+  getGlobalDailyTotalTokens?(): Promise<number>;
 };
 
 type TokenBudgetOptions = {
@@ -19,9 +20,18 @@ export class TokenBudget {
     this.usageStore = options.usageStore || interactionRepository;
   }
 
-  async canGenerate(conversationId: string): Promise<boolean> {
+  async canGenerate(conversationId: string, tokenLimit = this.tokenLimit, pendingTokens = 0): Promise<boolean> {
     const usedTokens = await this.usageStore.getDailyTotalTokens(conversationId);
-    return usedTokens < this.tokenLimit;
+    return usedTokens + Math.max(0, pendingTokens) < tokenLimit;
+  }
+
+  async canGenerateGlobally(tokenLimit: number, pendingTokens = 0): Promise<boolean> {
+    if (tokenLimit <= 0 || !this.usageStore.getGlobalDailyTotalTokens) {
+      return true;
+    }
+
+    const usedTokens = await this.usageStore.getGlobalDailyTotalTokens();
+    return usedTokens + Math.max(0, pendingTokens) < tokenLimit;
   }
 }
 

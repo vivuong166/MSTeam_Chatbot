@@ -1,5 +1,7 @@
 # Kịch bản demo Tuần 10
 
+> **Tài liệu lịch sử V1:** Mô tả yêu cầu, kết quả hoặc kịch bản tại thời điểm tuần tương ứng; không dùng các ví dụ hành vi V1 làm tiêu chí nghiệm thu V2. Khi có khác biệt, xem [kế hoạch V2](MS_TEAMS_COURSE_AGENT_V2.md) và [kiểm thử Phase 1](PHASE_1_TESTING.md). Các ô checklist là mẫu, không chứng minh kiểm thử thực tế đã đạt.
+
 Thời lượng gợi ý: 5–7 phút.
 
 ## Chuẩn bị trước demo
@@ -20,8 +22,8 @@ Thời lượng gợi ý: 5–7 phút.
 | --- | --- | --- |
 | 0:00 | Mở `GET /health` | API và PostgreSQL sẵn sàng, health không lộ secret. |
 | 0:30 | Gửi `Điều kiện để học IT4735 là gì?` | Intent gọi ToolHub trước Gemini; reply có căn cứ. |
-| 1:30 | Gửi `Vẽ cây IT3030` | Link SVG trực tiếp từ ToolHub. |
-| 2:00 | Gửi `Vẽ cây phụ thuộc IT3030 và IT4735` | Endpoint nhóm, link SVG tạm an toàn. |
+| 1:30 | Gửi `Vẽ cây IT3030` | Ảnh PNG trực tiếp từ ToolHub. |
+| 2:00 | Gửi `Vẽ cây phụ thuộc IT3030 và IT4735` | Endpoint nhóm, ảnh PNG tạm an toàn. |
 | 2:45 | Mở `chat_interactions` | Interaction có tool, token, latency, status; không có API key. |
 | 3:30 | Mở `/admin/kpi` | KPI interaction/user/token/latency. |
 | 4:15 | Mở `/admin/interactions` | Admin API có key, raw prompt không bị trả qua list. |
@@ -34,7 +36,7 @@ Lưu vào `assets/evidence/` với tên gợi ý:
 
 - `01-health.png`
 - `02-toolhub-course-reply.png`
-- `03-single-tree.svg-or-link.png`
+- `03-single-tree.png-or-link.png`
 - `04-group-tree-link.png`
 - `05-postgres-interaction.png`
 - `06-admin-kpi.png`

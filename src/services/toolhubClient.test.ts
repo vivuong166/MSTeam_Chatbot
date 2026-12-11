@@ -9,10 +9,12 @@ function jsonResponse(body: unknown, status = 200): Response {
   });
 }
 
-function svgResponse(svg = '<svg xmlns="http://www.w3.org/2000/svg"></svg>', status = 200): Response {
-  return new Response(svg, {
+const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+
+function pngResponse(png = PNG_BYTES, status = 200, contentType = "image/png"): Response {
+  return new Response(png, {
     status,
-    headers: { "Content-Type": "image/svg+xml" }
+    headers: { "Content-Type": contentType }
   });
 }
 
@@ -141,40 +143,63 @@ test("searchCourses validates the query before making a request", async () => {
   );
 });
 
-test("getCourseDependencyTree validates ToolHub SVG before returning a direct link", async () => {
+test("getCourseDependencyTree validates ToolHub PNG before returning a direct link", async () => {
   const requestedUrls: string[] = [];
   const client = new ToolHubClient({
     baseUrl: "https://toolhub.example",
     fetch: async (input, init) => {
       requestedUrls.push(String(input));
       assert.equal(init?.method, "GET");
-      return svgResponse();
+      assert.equal(new Headers(init?.headers).get("Accept"), "image/png");
+      return pngResponse();
     }
   });
 
   const tree = await client.getCourseDependencyTree("it3030");
 
   assert.equal(tree.courseCode, "IT3030");
-  assert.equal(tree.url, "https://toolhub.example/hust/hocphan/IT3030?type=svg");
+  assert.equal(tree.url, "https://toolhub.example/hust/hocphan/IT3030?type=png");
   assert.equal(requestedUrls[0], tree.url);
 });
 
-test("getCourseGroupDependencyTree posts a plain-text course list and returns SVG", async () => {
+test("accepts a digit-leading course code when requesting a dependency tree", async () => {
+  const client = new ToolHubClient({
+    baseUrl: "https://toolhub.example",
+    fetch: async () => pngResponse()
+  });
+
+  const tree = await client.getCourseDependencyTree("1dl242");
+  assert.equal(tree.courseCode, "1DL242");
+  assert.equal(tree.url, "https://toolhub.example/hust/hocphan/1DL242?type=png");
+});
+
+test("getCourseGroupDependencyTree posts a plain-text course list and returns PNG", async () => {
   const client = new ToolHubClient({
     baseUrl: "https://toolhub.example",
     fetch: async (input, init) => {
-      assert.equal(String(input), "https://toolhub.example/hust/nhomhocphan?type=svg");
+      assert.equal(String(input), "https://toolhub.example/hust/nhomhocphan?type=png");
       assert.equal(init?.method, "POST");
+      assert.equal(new Headers(init?.headers).get("Accept"), "image/png");
       assert.equal(new Headers(init?.headers).get("Content-Type"), "text/plain; charset=utf-8");
       assert.equal(init?.body, "IT3030,IT4735");
-      return svgResponse("<svg><text>group</text></svg>");
+      return pngResponse();
     }
   });
 
   const tree = await client.getCourseGroupDependencyTree(["it3030", "IT4735", "IT3030"]);
 
   assert.deepEqual(tree.courseCodes, ["IT3030", "IT4735"]);
-  assert.match(tree.svg, /group/);
+  assert.deepEqual(tree.png, PNG_BYTES);
+});
+
+test("getCourseDependencyTree rejects a response that is not a PNG", async () => {
+  const client = new ToolHubClient({
+    fetch: async () => pngResponse(PNG_BYTES, 200, "image/svg+xml")
+  });
+
+  await assert.rejects(client.getCourseDependencyTree("IT3030"), (error: unknown) =>
+    error instanceof ToolHubError && error.code === "TOOLHUB_INVALID_RESPONSE"
+  );
 });
 
 test("getCourseDependencyTree surfaces a 404 without retrying", async () => {
@@ -184,7 +209,7 @@ test("getCourseDependencyTree surfaces a 404 without retrying", async () => {
     sleep: async () => undefined,
     fetch: async () => {
       calls += 1;
-      return svgResponse("not found", 404);
+      return pngResponse(PNG_BYTES, 404);
     }
   });
 

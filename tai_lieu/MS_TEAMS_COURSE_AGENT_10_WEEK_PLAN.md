@@ -1,8 +1,10 @@
 # MS Teams Course Advisor Agent
 
+> **Tài liệu lịch sử V1:** Kế hoạch và các tiêu chí bên dưới ghi lại phạm vi ban đầu, không là đặc tả hiện hành khi khác với [kế hoạch V2](MS_TEAMS_COURSE_AGENT_V2.md). Các ví dụ trả lời REST API, ưu tiên ToolHub và quy ước điều kiện V1 không phải tiêu chí nghiệm thu V2. Xem [kiểm thử Phase 1](PHASE_1_TESTING.md) cho hành vi đang triển khai.
+
 ## 1. Mục đích tài liệu
 
-Tài liệu này là **nguồn sự thật cho Codex/AI khi tiếp tục phát triển dự án**. Nó mô tả:
+Tài liệu lịch sử này mô tả phạm vi và kế hoạch ban đầu của dự án:
 
 - mã nguồn chatbot Microsoft Teams đang có;
 - yêu cầu mở rộng của giảng viên;
@@ -10,7 +12,7 @@ Tài liệu này là **nguồn sự thật cho Codex/AI khi tiếp tục phát t
 - dữ liệu cần lưu, KPI cần thống kê;
 - lộ trình thực hiện trong 10 tuần, với một mục tiêu chính và đầu ra kiểm chứng cho mỗi tuần.
 
-Không tự thay đổi phạm vi, nhà cung cấp LLM, hay API nguồn dữ liệu nếu chưa được người dùng yêu cầu.
+Khi tiếp tục phát triển, sử dụng các quyết định V2 đã được ghi nhận; không tự thay đổi nhà cung cấp LLM hay diễn giải quan hệ học phần khi chưa có căn cứ.
 
 ---
 
@@ -123,9 +125,9 @@ https://api.toolhub.app
 | Agent tool | HTTP | Endpoint | Khi dùng |
 |---|---|---|---|
 | `search_courses` | GET | `/hust/HocPhan?search={query}` | Hỏi tên/mã môn, tín chỉ, nội dung, mục tiêu, điều kiện |
-| `course_dependency_tree` | GET | `/hust/hocphan/{courseCode}?type=svg` | Hỏi cây phụ thuộc của một môn |
-| `assumed_dependency_tree` | GET | `/hust/hocphan2/{courseCode}?dkgiadinh={condition}&type=svg` | Chỉ dùng khi người dùng yêu cầu thử điều kiện giả định |
-| `group_dependency_tree` | POST | `/hust/nhomhocphan?type=svg` | Vẽ cây cho nhiều mã môn; body là `text/plain` |
+| `course_dependency_tree` | GET | `/hust/hocphan/{courseCode}?type=png` | Hỏi cây phụ thuộc của một môn |
+| `assumed_dependency_tree` | GET | `/hust/hocphan2/{courseCode}?dkgiadinh={condition}&type=png` | Chỉ dùng khi người dùng yêu cầu thử điều kiện giả định |
+| `group_dependency_tree` | POST | `/hust/nhomhocphan?type=png` | Vẽ cây cho nhiều mã môn; body là `text/plain` |
 
 ### Dữ liệu cần ưu tiên từ `search_courses`
 
@@ -193,7 +195,7 @@ flowchart LR
 7. Gemini tạo câu trả lời bằng tiếng Việt, nêu rõ khi không tìm được dữ liệu.
 8. Lưu interaction log bất kể thành công hay lỗi; lưu usage tokens nếu Gemini trả về.
 9. API trả `reply`, `requestId`, `toolUsed`, `courseLinks` cho Selenium.
-10. Selenium gửi reply; với yêu cầu cây, gửi kèm URL SVG hoặc một tin thứ hai chứa link.
+10. Selenium gửi reply; với yêu cầu cây, gửi kèm URL ảnh PNG hoặc một tin thứ hai chứa link.
 
 ---
 
@@ -262,7 +264,7 @@ CREATE TABLE chat_interactions (
   final_prompt JSONB,                    -- messages cuối cùng gửi Gemini, không có secret
   tool_name TEXT,                        -- search_courses | course_dependency_tree | none
   tool_request JSONB,
-  tool_response_summary JSONB,           -- response đã rút gọn, không lưu binary SVG/png
+  tool_response_summary JSONB,           -- response đã rút gọn, không lưu binary PNG
   assistant_answer TEXT,
   model_name TEXT,
   prompt_tokens INTEGER NOT NULL DEFAULT 0,
@@ -322,7 +324,7 @@ GET /admin/interactions?limit=50&status=success
 
 **Input:** `Vẽ cây phụ thuộc IT3030`
 
-**Yêu cầu:** Bot trả link `https://api.toolhub.app/hust/hocphan/IT3030?type=svg`, nói đây là cây phụ thuộc, và ghi log `course_dependency_tree`.
+**Yêu cầu:** Bot trả link `https://api.toolhub.app/hust/hocphan/IT3030?type=png`, nói đây là ảnh cây phụ thuộc, và ghi log `course_dependency_tree`.
 
 ### Ví dụ 4 — câu hỏi ngoài phạm vi học phần
 
@@ -348,7 +350,7 @@ Mỗi tuần chỉ có **một mục tiêu chính**. Không chuyển sang tuần
 | 2 | Chuẩn hóa Agent Proxy API | Tạo `POST /ai/reply`; chuyển Selenium gọi API này thay vì import AI service trực tiếp; thêm schema request/response, request ID, error handler. | Postman/curl gửi message nhận JSON có `reply`, `requestId`; Teams bot dùng đúng endpoint và vẫn gửi được reply. |
 | 3 | Tích hợp ToolHub tìm kiếm môn | Tạo `toolhubClient`; implement `search_courses`; timeout/retry hợp lý; parse/normalize `item.row`; test IT3030 và tìm theo tên. | API trả dữ liệu môn có mã, tên, tín chỉ, điều kiện; lỗi ToolHub không làm server chết. |
 | 4 | Xây Intent Router | Nhận diện: `course_search`, `course_dependency_tree`, `course_group_tree`, `general`; xử lý mã môn và case mơ hồ; prompt Gemini chỉ dùng ToolHub data với câu hỏi học phần. | Có test cho 5 ví dụ ở mục 9; câu hỏi mơ hồ hỏi lại thay vì bịa; câu hỏi REST không gọi ToolHub. |
-| 5 | Cây học phần trên Teams | Tích hợp endpoint một môn/nhóm môn; tạo link SVG an toàn; định dạng reply Teams ngắn; test OR/AND và lỗi 404. | Message “vẽ cây IT3030” trả link SVG hoạt động; message nhiều mã dùng `POST /hust/nhomhocphan`; logs hiển thị tool đúng. |
+| 5 | Cây học phần trên Teams | Tích hợp endpoint một môn/nhóm môn; tạo link PNG an toàn; định dạng reply Teams ngắn; test OR/AND và lỗi 404. | Message “vẽ cây IT3030” trả link PNG hoạt động; message nhiều mã dùng `POST /hust/nhomhocphan`; logs hiển thị tool đúng. |
 | 6 | Thiết kế lưu vết và migration | Tạo migration `conversations`, `chat_interactions`; xác định `user_key`/anonymous UUID; chống duplicate bằng message ID/hash; giữ `messages` cho memory. | Một lượt chat tạo đúng một interaction và message memory; chạy lại cùng source message không tạo reply/log trùng. |
 | 7 | Prompt log, token và quota | Lưu final prompt, tool summary, answer, model, usage tokens, latency; triển khai limit token/ngày theo user; không log API key. | Database có token và latency sau mỗi gọi Gemini; test user vượt quota tạo `rate_limited`; review log không có secret. |
 | 8 | KPI và API quản trị | Implement truy vấn KPI ngày/khoảng ngày, danh sách interactions, thống kê success/tool/latency/token; bảo vệ `/admin` bằng API key local. | `GET /admin/kpi` trả đúng các KPI mục 8 từ dữ liệu test; API không truy cập được khi thiếu admin key. |

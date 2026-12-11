@@ -48,7 +48,15 @@ async function main(): Promise<void> {
       continue;
     }
     const fullPath = path.resolve(root, file);
-    const content = await readFile(fullPath, "utf8");
+    let content: string;
+    try {
+      content = await readFile(fullPath, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+        continue;
+      }
+      throw error;
+    }
 
     for (const definition of knownSecretPatterns) {
       for (const line of linesWithMatches(content, definition.pattern)) {

@@ -1,6 +1,6 @@
 # Tài liệu lịch sử
 
-Tài liệu này mô tả phiên bản ban đầu của dự án và **không còn là hướng dẫn chạy chính xác**. Xem [README gốc của repository](../README.md) để cài đặt/chạy/demo hiện tại và [kế hoạch 10 tuần](MS_TEAMS_COURSE_AGENT_10_WEEK_PLAN.md) để biết phạm vi đã triển khai.
+Tài liệu này mô tả phiên bản ban đầu của dự án và **không còn là hướng dẫn chạy chính xác**. Xem [README gốc](../README.md), [kế hoạch V2](MS_TEAMS_COURSE_AGENT_V2.md) và [kiểm thử Phase 5](PHASE_5_TESTING.md). [Kế hoạch 10 tuần](MS_TEAMS_COURSE_AGENT_10_WEEK_PLAN.md) là tài liệu V1 lịch sử, không là bằng chứng các mục đã được nghiệm thu.
 
 ---
 
@@ -28,11 +28,11 @@ MSTeam Chatbot là một hệ thống chatbot AI tự động dành cho Microsof
 
 ### Ảnh minh họa
 
-![Giao diện Microsoft Teams khi chatbot trả lời](assets/teams-chat.png)
+![Giao diện Microsoft Teams khi chatbot trả lời](../assets/teams-chat.png)
 
-![Console backend đang chạy](assets/console-bot.png)
+![Console backend đang chạy](../assets/console-bot.png)
 
-![PostgreSQL lưu lịch sử chat](assets/database.png)
+![PostgreSQL lưu lịch sử chat](../assets/database.png)
 
 ### Công nghệ sử dụng
 
@@ -322,7 +322,7 @@ app.post("/chat", handleChat);
 
 ### Ảnh minh họa API
 
-![API Test với Postman](assets/api-test.png)
+![API Test với Postman](../assets/api-test.png)
 
 ---
 
@@ -336,7 +336,7 @@ Database dùng để:
 
 ### Ảnh minh họa Database
 
-![PostgreSQL lưu lịch sử chat theo user](assets/database.png)
+![PostgreSQL lưu lịch sử chat theo user](../assets/database.png)
 
 ---
 
@@ -453,7 +453,7 @@ POST /chat
 
 ### Ảnh minh họa
 
-![API Test Postman](assets/api-test.png)
+![API Test Postman](../assets/api-test.png)
 
 ---
 
@@ -630,13 +630,13 @@ Remove emoji bằng regex:
 
 ### Ảnh kết quả
 
-![Chatbot phản hồi trong Teams](assets/teams-chat.png)
+![Chatbot phản hồi trong Teams](../assets/teams-chat.png)
 
-![Terminal Selenium bot](assets/console-bot.png)
+![Terminal Selenium bot](../assets/console-bot.png)
 
-![Database PostgreSQL](assets/database.png)
+![Database PostgreSQL](../assets/database.png)
 
-![API Server hoạt động](assets/api-test.png)
+![API Server hoạt động](../assets/api-test.png)
 
 ### Video demo
 ![Sẽ demo trực tiếp với thầy]

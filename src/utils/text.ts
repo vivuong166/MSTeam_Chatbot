@@ -1,5 +1,5 @@
 export function cleanTextForTeams(text: string): string {
   return text
     .replace(/[\u{10000}-\u{10FFFF}]/gu, "")
-    .replace(/\n/g, " ");
+    .replace(/\r\n?/g, "\n");
 }

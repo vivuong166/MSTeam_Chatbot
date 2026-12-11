@@ -2,25 +2,153 @@
 <html lang="vi">
   <head>
     <meta charset="utf-8">
-    <meta http-equiv="X-UA-Compatible" content="IE=edge">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Điều khiển Teams Bot</title>
+    <title>Teams Bot Control Center</title>
     <link rel="stylesheet" href="control.css">
   </head>
   <body>
-    <main class="panel">
-      <h1>Teams Bot</h1>
-      <p id="status" class="status">Đang tải trạng thái...</p>
-      <p id="description" class="description"></p>
-      <div class="actions">
-        <button id="pause-button" type="button">Dừng bot trả lời</button>
-        <button id="resume-button" type="button">Bật bot trả lời</button>
-      </div>
-      <p id="notice" class="notice" aria-live="polite"></p>
-      <p class="hint">
-        Khi bot dừng, tin nhắn đến và phản hồi do người thật gửi trong cuộc chat đang mở
-        vẫn được lưu vào lịch sử. Bot không gọi Gemini và không gửi trả lời tự động.
-      </p>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">LOCAL OPERATIONS</p>
+          <h1>Teams Bot Control Center</h1>
+          <p class="subtitle">Cấu hình có hiệu lực từ tin nhắn kế tiếp. Không hiển thị API key hoặc prompt thô.</p>
+        </div>
+        <div class="connection">
+          <span id="connection-dot" class="status-dot" aria-hidden="true"></span>
+          <span id="connection-label">Đang kiểm tra API…</span>
+        </div>
+      </header>
+
+      <section class="status-card" aria-labelledby="mode-heading">
+        <div>
+          <p class="card-kicker">TRẠNG THÁI HIỆN TẠI</p>
+          <h2 id="mode-heading"><span id="mode-badge" class="mode-badge">Đang tải</span></h2>
+          <p id="mode-description" class="description">Đang lấy cấu hình bot.</p>
+        </div>
+        <div class="status-actions">
+          <button id="pause-button" class="button button-secondary" type="button">Dừng trả lời</button>
+          <button id="resume-button" class="button button-primary" type="button">Bật trả lời</button>
+        </div>
+      </section>
+
+      <section class="layout" aria-label="Điều khiển bot">
+        <form id="settings-form" class="settings-stack">
+          <section class="panel">
+            <div class="panel-heading">
+              <div>
+                <p class="card-kicker">VẬN HÀNH</p>
+                <h2>Chế độ trả lời</h2>
+              </div>
+              <span id="persistence-label" class="muted-chip">—</span>
+            </div>
+
+            <label class="toggle-row" for="auto-reply-input">
+              <span>
+                <strong>Tự động trả lời Teams</strong>
+                <small>Bot đọc tin nhắn mới trong chat đang mở và gửi phản hồi.</small>
+              </span>
+              <input id="auto-reply-input" type="checkbox" role="switch">
+            </label>
+
+            <label class="toggle-row" for="test-only-input">
+              <span>
+                <strong>Test-only</strong>
+                <small>Không gửi tin tự động lên Teams; Local Test Console vẫn hoạt động.</small>
+              </span>
+              <input id="test-only-input" type="checkbox" role="switch">
+            </label>
+          </section>
+
+          <section class="panel">
+            <div class="panel-heading">
+              <div>
+                <p class="card-kicker">CHẤT LƯỢNG PHẢN HỒI</p>
+                <h2>Gemini</h2>
+              </div>
+              <span class="info-chip">Áp dụng lượt kế tiếp</span>
+            </div>
+
+            <div class="field-grid">
+              <label>
+                Mức chi tiết
+                <select id="response-profile-input">
+                  <option value="compact">Ngắn — tối đa 3 ý</option>
+                  <option value="standard">Chuẩn — đủ ý, 3–5 ý</option>
+                  <option value="detailed">Đầy đủ — có cấu trúc</option>
+                </select>
+              </label>
+              <label>
+                Max output tokens
+                <input id="max-output-tokens-input" type="number" min="256" max="8192" step="128" inputmode="numeric">
+              </label>
+            </div>
+            <div class="preset-row" aria-label="Mức Max output tokens gợi ý">
+              <span>Gợi ý</span>
+              <button type="button" class="token-preset" data-tokens="1024">1.024</button>
+              <button type="button" class="token-preset" data-tokens="2048">2.048</button>
+              <button type="button" class="token-preset" data-tokens="4096">4.096</button>
+            </div>
+            <p class="field-hint">600 token thường không đủ cho model có reasoning. Mức Chuẩn + 2.048 là cấu hình nên dùng để test.</p>
+          </section>
+
+          <section class="panel">
+            <div class="panel-heading">
+              <div>
+                <p class="card-kicker">NGÂN SÁCH HÔM NAY</p>
+                <h2>Quota token</h2>
+              </div>
+            </div>
+            <div class="field-grid">
+              <label>
+                Mỗi người dùng / ngày
+                <input id="daily-user-limit-input" type="number" min="1000" max="1000000" step="1000" inputmode="numeric">
+              </label>
+              <label>
+                Toàn bot / ngày
+                <input id="daily-global-limit-input" type="number" min="0" max="10000000" step="1000" inputmode="numeric">
+              </label>
+            </div>
+            <p class="field-hint">Nhập <strong>0</strong> để không giới hạn toàn bot. Reset theo múi giờ Asia/Ho_Chi_Minh.</p>
+          </section>
+
+          <div class="save-bar">
+            <p id="save-state" class="save-state">Không có thay đổi chưa lưu.</p>
+            <button id="save-button" class="button button-primary" type="submit">Lưu cấu hình</button>
+          </div>
+          <p id="notice" class="notice" aria-live="polite"></p>
+        </form>
+
+        <aside class="dashboard" aria-label="Quan sát vận hành">
+          <section class="panel health-panel">
+            <div class="panel-heading">
+              <div>
+                <p class="card-kicker">SỨC KHỎE DỊCH VỤ</p>
+                <h2>Live status</h2>
+              </div>
+              <span id="health-badge" class="muted-chip">—</span>
+            </div>
+            <dl class="health-list">
+              <div><dt>Database</dt><dd id="health-database">—</dd></div>
+              <div><dt>Gemini</dt><dd id="health-gemini">—</dd></div>
+              <div><dt>ToolHub</dt><dd id="health-toolhub">—</dd></div>
+            </dl>
+          </section>
+
+          <section class="metrics-grid" aria-label="KPI hôm nay">
+            <article class="metric-card"><span>Lượt chat</span><strong id="metric-interactions">—</strong><small>hôm nay</small></article>
+            <article class="metric-card"><span>Token đã dùng</span><strong id="metric-tokens">—</strong><small id="metric-remaining">—</small></article>
+            <article class="metric-card"><span>Tỷ lệ thành công</span><strong id="metric-success">—</strong><small>câu trả lời</small></article>
+            <article class="metric-card"><span>P95 latency</span><strong id="metric-latency">—</strong><small>thời gian phản hồi</small></article>
+          </section>
+
+          <section class="panel safety-note">
+            <p class="card-kicker">AN TOÀN</p>
+            <h2>Chỉ máy local</h2>
+            <p>Panel và API điều khiển chỉ phục vụ từ loopback. Link cây học phần công khai vẫn hoạt động độc lập.</p>
+          </section>
+        </aside>
+      </section>
     </main>
     <script src="control.js"></script>
   </body>

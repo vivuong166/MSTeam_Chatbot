@@ -1,9 +1,10 @@
 import { env } from "../config/env";
+import { Buffer } from "node:buffer";
 import type { CourseSearchResult } from "../domain/course";
 import { logger } from "../utils/logger";
 
 const MAX_SEARCH_QUERY_LENGTH = 256;
-const COURSE_CODE_PATTERN = /^[A-Za-z]{2,10}\d{3,6}[A-Za-z]?$/;
+const COURSE_CODE_PATTERN = /^\d*[A-Za-z]{2,10}\d{3,6}[A-Za-z]?$/;
 const MAX_GROUP_COURSES = 20;
 
 export type ToolHubErrorCode =
@@ -45,8 +46,10 @@ export type CourseDependencyTree = {
 
 export type CourseGroupDependencyTree = {
   courseCodes: string[];
-  svg: string;
+  png: Buffer;
 };
+
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 const COURSE_FIELDS = {
   courseCode: "Mã học phần",
@@ -177,9 +180,9 @@ export class ToolHubClient {
       `hust/hocphan/${encodeURIComponent(normalizedCode)}`,
       `${this.baseUrl}/`
     );
-    url.searchParams.set("type", "svg");
+    url.searchParams.set("type", "png");
 
-    await this.requestSvgWithRetry(url, "GET");
+    await this.requestPngWithRetry(url, "GET");
     logger.info(`ToolHub course dependency tree completed courseCode=${normalizedCode}`);
     return { courseCode: normalizedCode, url: url.toString() };
   }
@@ -187,11 +190,11 @@ export class ToolHubClient {
   async getCourseGroupDependencyTree(courseCodes: string[]): Promise<CourseGroupDependencyTree> {
     const normalizedCodes = this.normalizeCourseCodes(courseCodes);
     const url = new URL("hust/nhomhocphan", `${this.baseUrl}/`);
-    url.searchParams.set("type", "svg");
-    const svg = await this.requestSvgWithRetry(url, "POST", normalizedCodes.join(","));
+    url.searchParams.set("type", "png");
+    const png = await this.requestPngWithRetry(url, "POST", normalizedCodes.join(","));
 
     logger.info(`ToolHub course group dependency tree completed courseCount=${normalizedCodes.length}`);
-    return { courseCodes: normalizedCodes, svg };
+    return { courseCodes: normalizedCodes, png };
   }
 
   private validateQuery(query: string): string {
@@ -239,14 +242,14 @@ export class ToolHubClient {
     return normalizedCodes;
   }
 
-  private async requestSvgWithRetry(
+  private async requestPngWithRetry(
     url: URL,
     method: "GET" | "POST",
     body?: string
-  ): Promise<string> {
+  ): Promise<Buffer> {
     for (let attempt = 0; attempt <= this.retryCount; attempt += 1) {
       try {
-        return await this.requestSvg(url, method, body);
+        return await this.requestPng(url, method, body);
       } catch (error) {
         const shouldRetry =
           error instanceof ToolHubError &&
@@ -257,7 +260,7 @@ export class ToolHubClient {
           throw error;
         }
 
-        logger.warn(`ToolHub SVG request retry=${attempt + 1} method=${method}`);
+        logger.warn(`ToolHub PNG request retry=${attempt + 1} method=${method}`);
         await this.sleep(250 * (attempt + 1));
       }
     }
@@ -327,7 +330,7 @@ export class ToolHubClient {
     return courses;
   }
 
-  private async requestSvg(url: URL, method: "GET" | "POST", body?: string): Promise<string> {
+  private async requestPng(url: URL, method: "GET" | "POST", body?: string): Promise<Buffer> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.timeoutMs);
 
@@ -336,7 +339,7 @@ export class ToolHubClient {
       response = await this.fetchImpl(url.toString(), {
         method,
         headers: {
-          Accept: "image/svg+xml",
+          Accept: "image/png",
           ...(body === undefined ? {} : { "Content-Type": "text/plain; charset=utf-8" })
         },
         ...(body === undefined ? {} : { body }),
@@ -368,15 +371,26 @@ export class ToolHubClient {
       );
     }
 
-    const svg = await response.text();
-    if (!/<svg\b/i.test(svg)) {
+    const contentType = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+    if (contentType !== "image/png") {
       throw new ToolHubError(
         "TOOLHUB_INVALID_RESPONSE",
-        "ToolHub không trả về cây SVG hợp lệ"
+        "ToolHub không trả về ảnh PNG hợp lệ"
       );
     }
 
-    return svg;
+    const png = Buffer.from(await response.arrayBuffer());
+    if (
+      png.length < PNG_SIGNATURE.length ||
+      !png.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE)
+    ) {
+      throw new ToolHubError(
+        "TOOLHUB_INVALID_RESPONSE",
+        "ToolHub không trả về ảnh PNG hợp lệ"
+      );
+    }
+
+    return png;
   }
 }
 

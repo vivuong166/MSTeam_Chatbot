@@ -1,5 +1,7 @@
 # Tuần 6 — Lưu vết hội thoại và chống duplicate
 
+> **Tài liệu lịch sử V1:** Mô tả yêu cầu, kết quả hoặc kịch bản tại thời điểm tuần tương ứng; không dùng các ví dụ hành vi V1 làm tiêu chí nghiệm thu V2. Khi có khác biệt, xem [kế hoạch V2](MS_TEAMS_COURSE_AGENT_V2.md) và [kiểm thử Phase 1](PHASE_1_TESTING.md). Các ô checklist là mẫu, không chứng minh kiểm thử thực tế đã đạt.
+
 ## Phạm vi đã triển khai
 
 - Migration tạo `conversations`, `chat_interactions` và bảo đảm bảng memory `messages` tồn tại.

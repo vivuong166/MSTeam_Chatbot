@@ -58,10 +58,9 @@ export class AdminRepository {
       `SELECT
          COUNT(*) AS "totalInteractions",
          COUNT(DISTINCT conversation_id) AS "uniqueUsers",
-         COUNT(*) FILTER (WHERE tool_name IS NOT NULL AND tool_name <> 'none') AS "toolCalls",
+         COUNT(*) FILTER (WHERE tool_name NOT IN ('none', 'csv_catalog', 'program_catalog', 'course_discovery')) AS "toolCalls",
          COUNT(*) FILTER (
-           WHERE tool_name IS NOT NULL
-             AND tool_name <> 'none'
+           WHERE tool_name NOT IN ('none', 'csv_catalog', 'program_catalog', 'course_discovery')
              AND status <> 'tool_error'
          ) AS "successfulToolCalls",
          COUNT(*) FILTER (WHERE status = 'success') AS "successfulAnswers",

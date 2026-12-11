@@ -58,11 +58,15 @@ function parseRequest(body: RequestBody | undefined): PreparedAiReplyRequest {
       ? `anonymous:${randomUUID()}`
       : requireText(rawUserKey, "userKey", MAX_IDENTIFIER_LENGTH)
     : requireText(rawUserKey, "userKey", MAX_IDENTIFIER_LENGTH);
+  if (source === "teams" && (/^(?:unknown|teams:unknown|manual_operator)$/i.test(userKey) || /^teams-display:/i.test(userKey))) {
+    throw new AppError(400, "INVALID_REQUEST", "Không thể dùng tên hiển thị hoặc mã người gửi không rõ để lưu hội thoại");
+  }
 
   return {
     source: source as AiReplySource,
     userKey,
-    identityType: source === "teams" ? "teams" : "anonymous",
+    // The local API cannot authenticate a Teams user, even when source=teams.
+    identityType: "anonymous",
     ...(messageId === undefined
       ? {}
       : { messageId: requireText(messageId, "messageId", MAX_IDENTIFIER_LENGTH) }),

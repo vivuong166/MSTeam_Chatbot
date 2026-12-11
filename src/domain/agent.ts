@@ -5,6 +5,9 @@ export type AgentIntent =
   | "general";
 
 export type AgentTool =
+  | "csv_catalog"
+  | "program_catalog"
+  | "course_discovery"
   | "search_courses"
   | "course_dependency_tree"
   | "course_group_tree"
@@ -32,5 +35,7 @@ export type AgentReply = {
   intent: AgentIntent;
   toolUsed: AgentTool;
   courseLinks?: string[];
+  understandingMode?: "gemini" | "rules" | "fallback";
+  understandingReason?: "quota" | "gemini_rate_limit" | "timeout" | "invalid" | "unavailable" | "truncated";
   audit?: AgentAudit;
 };

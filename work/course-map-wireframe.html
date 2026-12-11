@@ -1,0 +1,245 @@
+<div id="course-map-minimal">
+  <style>
+    #course-map-minimal {
+      color-scheme: light dark;
+      --page: light-dark(#f5f7fa, #0c1220);
+      --paper: light-dark(#ffffff, #151e2f);
+      --paper-soft: light-dark(#f1f4f8, #1c2940);
+      --ink: light-dark(#122033, #edf4ff);
+      --subtle: light-dark(#66778d, #adbed4);
+      --rule: light-dark(#d9e1ea, #32445d);
+      --focus: light-dark(#123f68, #78bbff);
+      --focus-ink: light-dark(#ffffff, #07111f);
+      --before: light-dark(#eef5fb, #152d46);
+      --after: light-dark(#eff8f3, #14352a);
+      --after-ink: light-dark(#157247, #70d89b);
+      --accent: light-dark(#bd6408, #ffc276);
+      font-family: "Segoe UI", Arial, sans-serif;
+      color: var(--ink);
+    }
+
+    #course-map-minimal * { box-sizing: border-box; }
+    #course-map-minimal .product {
+      min-height: 620px;
+      border: 1px solid var(--rule);
+      border-radius: 18px;
+      overflow: hidden;
+      background: var(--page);
+    }
+    #course-map-minimal .topbar {
+      min-height: 54px;
+      padding: 13px 108px 13px 22px;
+      border-bottom: 1px solid var(--rule);
+      background: var(--paper);
+      color: var(--subtle);
+      font-size: 13px;
+    }
+    #course-map-minimal .topbar strong { color: var(--ink); font-weight: 500; }
+    #course-map-minimal main { max-width: 890px; margin: 0 auto; padding: 28px 24px 34px; }
+    #course-map-minimal h1 { margin: 0; font-size: 25px; font-weight: 500; }
+    #course-map-minimal .intro { margin: 6px 0 24px; color: var(--subtle); font-size: 14px; }
+
+    #course-map-minimal .goal-card {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 16px;
+      padding: 18px 20px;
+      border-radius: 16px;
+      background: var(--focus);
+      color: var(--focus-ink);
+    }
+    #course-map-minimal .goal-marker {
+      width: 42px;
+      height: 42px;
+      border: 1px solid color-mix(in srgb, var(--focus-ink) 36%, transparent);
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    #course-map-minimal .course-code { display: block; font-size: 18px; font-weight: 500; letter-spacing: .01em; }
+    #course-map-minimal .course-name { display: block; margin-top: 2px; font-size: 16px; }
+    #course-map-minimal .course-condition { display: block; margin-top: 10px; font-size: 13px; line-height: 1.45; }
+    #course-map-minimal .course-condition b { font-weight: 500; }
+    #course-map-minimal .course-facts { display: block; margin-top: 7px; font-size: 13px; opacity: .9; }
+
+    #course-map-minimal .section { margin-top: 27px; }
+    #course-map-minimal .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 11px; }
+    #course-map-minimal h2 { margin: 0; font-size: 15px; font-weight: 500; }
+    #course-map-minimal .section-caption { color: var(--subtle); font-size: 12px; }
+
+    #course-map-minimal .choice-row { display: grid; grid-template-columns: minmax(0, 1fr) 58px minmax(0, 1fr); gap: 12px; align-items: stretch; }
+    #course-map-minimal .choice-word { display: grid; place-items: center; color: var(--accent); font-size: 13px; font-weight: 500; }
+    #course-map-minimal .course-card {
+      min-width: 0;
+      padding: 15px 16px;
+      border: 1px solid var(--rule);
+      border-radius: 13px;
+      background: var(--paper);
+    }
+    #course-map-minimal .course-card.before { background: var(--before); }
+    #course-map-minimal .course-card.after { background: var(--after); border-color: color-mix(in srgb, var(--after-ink) 38%, var(--rule)); }
+    #course-map-minimal .course-card .course-code { font-size: 16px; }
+    #course-map-minimal .course-card .course-name { font-size: 14px; }
+    #course-map-minimal .course-card .course-condition { color: var(--subtle); }
+    #course-map-minimal .course-card .course-facts { color: var(--subtle); }
+    #course-map-minimal .course-card .course-condition b { color: var(--ink); }
+
+    #course-map-minimal .connector { width: 1px; height: 22px; margin: 15px auto; background: var(--rule); }
+    #course-map-minimal .connector-label { width: max-content; margin: -3px auto 0; padding: 3px 8px; border-radius: 999px; background: var(--paper-soft); color: var(--subtle); font-size: 12px; }
+    #course-map-minimal .after-grid { display: grid; grid-template-columns: minmax(0, 1fr) 142px; gap: 14px; align-items: stretch; }
+    #course-map-minimal .counter {
+      display: grid;
+      align-content: center;
+      justify-items: center;
+      gap: 8px;
+      padding: 16px;
+      border: 1px dashed var(--rule);
+      border-radius: 13px;
+      color: var(--subtle);
+      text-align: center;
+      font-size: 12px;
+    }
+    #course-map-minimal .counter strong { color: var(--ink); font-size: 22px; font-weight: 500; }
+    #course-map-minimal .next-course {
+      min-height: 42px;
+      border: 1px solid var(--rule);
+      border-radius: 9px;
+      background: var(--paper);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      padding: 8px 11px;
+    }
+    #course-map-minimal .next-course:hover { background: var(--paper-soft); }
+    #course-map-minimal .status { min-height: 18px; margin-top: 9px; color: var(--subtle); font-size: 12px; }
+    #course-map-minimal .logic-note { margin-top: 22px; padding-top: 15px; border-top: 1px solid var(--rule); color: var(--subtle); font-size: 12px; }
+    #course-map-minimal .logic-note strong { color: var(--ink); font-weight: 500; }
+
+    @media (max-width: 560px) {
+      #course-map-minimal .topbar { padding-right: 22px; }
+      #course-map-minimal main { padding: 22px 15px 28px; }
+      #course-map-minimal .goal-card { grid-template-columns: 1fr; gap: 10px; }
+      #course-map-minimal .choice-row, #course-map-minimal .after-grid { grid-template-columns: 1fr; }
+      #course-map-minimal .choice-word { min-height: 32px; }
+      #course-map-minimal .counter { grid-template-columns: auto 1fr; text-align: left; justify-items: start; }
+      #course-map-minimal .counter strong { grid-row: span 2; }
+    }
+  </style>
+
+  <div class="product" aria-label="Wireframe bản đồ lộ trình học phần">
+    <header class="topbar"><strong>HUST Course Map</strong> &nbsp;/&nbsp; Lộ trình học phần</header>
+    <main>
+      <h1>Học IT4210 như thế nào?</h1>
+      <p class="intro">Một lộ trình duy nhất. Mỗi thẻ giữ nguyên mã, tên, điều kiện và thông số học phần.</p>
+
+      <section class="goal-card" aria-label="Học phần đang xem IT4210">
+        <div class="goal-marker">Mục tiêu</div>
+        <div>
+          <span class="course-code">IT4210</span>
+          <span class="course-name">Hệ nhúng</span>
+          <span class="course-condition"><b>Điều kiện:</b> IT3030 / IT3283</span>
+          <span class="course-facts">3(3-0-1-6) / 4.5đ / 0.6</span>
+        </div>
+      </section>
+
+      <section class="section" aria-label="Điều kiện để học IT4210">
+        <div class="section-heading"><h2>Chọn một học phần trước đó</h2><span class="section-caption">chỉ cần hoàn thành một nhánh</span></div>
+        <div class="choice-row">
+          <article class="course-card before">
+            <span class="course-code">IT3030</span>
+            <span class="course-name">Kiến trúc máy tính</span>
+            <span class="course-condition"><b>Điều kiện:</b> IT1110 / IT1108</span>
+            <span class="course-facts">3(3-1-0-6) / 4đ / 0.6</span>
+          </article>
+          <div class="choice-word">hoặc</div>
+          <article class="course-card before">
+            <span class="course-code">IT3283</span>
+            <span class="course-name">Kiến trúc máy tính</span>
+            <span class="course-condition"><b>Điều kiện:</b> —</span>
+            <span class="course-facts">2(2-1-0-4) / 3đ / 0.6</span>
+          </article>
+        </div>
+      </section>
+
+      <div class="connector" aria-hidden="true"></div>
+      <div class="connector-label">hoàn thành một nhánh → học IT4210</div>
+
+      <section class="section" aria-label="Học phần được mở khóa sau IT4210">
+        <div class="section-heading"><h2>Sau IT4210, bạn có thể học tiếp</h2><span class="section-caption" id="unlock-count">1 trong 6 học phần</span></div>
+        <div class="after-grid">
+          <article class="course-card after" id="unlocked-course">
+            <span class="course-code">IT4124</span>
+            <span class="course-name">Đồ án tốt nghiệp</span>
+            <span class="course-condition"><b>Điều kiện:</b> IT3940,(IT3190/IT4490),IT4409,(IT4441/IT4210),IT4991=</span>
+            <span class="course-facts">6(0-0-12-12) / 15đ / 0.5</span>
+          </article>
+          <aside class="counter" aria-label="Điều hướng các học phần được mở khóa">
+            <strong id="course-index">01</strong>
+            <span>học phần mở khóa</span>
+            <button class="next-course" id="next-course" type="button">Xem môn tiếp →</button>
+          </aside>
+        </div>
+        <div class="status" id="course-status" aria-live="polite">IT4210 là một điều kiện thay thế cho IT4124.</div>
+      </section>
+
+      <div class="logic-note"><strong>Quy ước đọc:</strong> “/” là chọn một trong các môn. Dấu phẩy là các điều kiện cùng xuất hiện trong dữ liệu gốc.</div>
+    </main>
+  </div>
+
+  <script>
+    (() => {
+      const root = document.getElementById("course-map-minimal");
+      const card = document.getElementById("unlocked-course");
+      const count = document.getElementById("unlock-count");
+      const index = document.getElementById("course-index");
+      const status = document.getElementById("course-status");
+      const button = document.getElementById("next-course");
+      if (!root || !card || !count || !index || !status || !button) return;
+
+      const courses = [
+        { code: "IT4124", name: "Đồ án tốt nghiệp", condition: "IT3940,(IT3190/IT4490),IT4409,(IT4441/IT4210),IT4991=", facts: "6(0-0-12-12) / 15đ / 0.5", note: "IT4210 là một điều kiện thay thế cho IT4124." },
+        { code: "IT4125", name: "Đồ án tốt nghiệp", condition: "IT5022,(IT3190/IT4651),IT4409,(IT4441/IT4210),IT4948=", facts: "6(0-0-12-12) / 15đ / 0.5", note: "IT4210 là một điều kiện thay thế cho IT4125." },
+        { code: "IT4425", name: "Phát triển phần mềm nhúng thông minh", condition: "IT4210", facts: "2(2-0-1-4) / 3.5đ / 0.7", note: "Hoàn thành IT4210 là đủ điều kiện học IT4425." },
+        { code: "IT4822", name: "Lập trình hệ nhúng", condition: "IT4210", facts: "2(2-1-0-4) / 3đ / 0.6", note: "Hoàn thành IT4210 là đủ điều kiện học IT4822." },
+        { code: "IT4997", name: "Đồ án tốt nghiệp cử nhân", condition: "IT3943,IT4409,IT4785,IT4651,(IT4210/IT4263),IT4991=", facts: "6(0-0-12-12) / 15đ / 0.5", note: "IT4210 là một điều kiện thay thế cho IT4997." },
+        { code: "IT4999", name: "Đồ án nghiên cứu Cử nhân (Kỹ thuật máy tính)", condition: "IT3943,IT4409,IT4785,IT4651,(IT4210/IT4263)", facts: "8(0-0-16-32) / 20đ / 0.5", note: "IT4210 là một điều kiện thay thế cho IT4999." }
+      ];
+
+      const stored = window.openai?.widgetState?.privateContent;
+      let selected = Number.isInteger(stored?.unlockedIndex) && stored.unlockedIndex >= 0 ? stored.unlockedIndex % courses.length : 0;
+
+      const render = () => {
+        const current = courses[selected];
+        card.innerHTML = `<span class="course-code">${current.code}</span><span class="course-name">${current.name}</span><span class="course-condition"><b>Điều kiện:</b> ${current.condition}</span><span class="course-facts">${current.facts}</span>`;
+        index.textContent = String(selected + 1).padStart(2, "0");
+        count.textContent = `${selected + 1} trong ${courses.length} học phần`;
+        status.textContent = current.note;
+      };
+
+      const save = () => {
+        window.openai?.setWidgetState({
+          modelContent: { selectedUnlockedCourse: courses[selected].code },
+          privateContent: { unlockedIndex: selected }
+        }).catch(() => {});
+      };
+
+      button.addEventListener("click", () => {
+        selected = (selected + 1) % courses.length;
+        render();
+        save();
+      });
+
+      window.addEventListener("openai:set_globals", (event) => {
+        const next = event.detail?.globals?.widgetState?.privateContent;
+        if (Number.isInteger(next?.unlockedIndex) && next.unlockedIndex >= 0) {
+          selected = next.unlockedIndex % courses.length;
+          render();
+        }
+      });
+
+      render();
+    })();
+  </script>
+</div>
