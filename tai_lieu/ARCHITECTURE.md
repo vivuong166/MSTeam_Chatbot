@@ -46,8 +46,10 @@ sequenceDiagram
 | `src/agent/semanticUnderstanding.ts` | Kiểm tra JSON phân loại, đối chiếu tên với câu hỏi và tạo yêu cầu có giới hạn cho các bộ tra cứu. |
 | `src/repositories/conversationContextRepository.ts` | Lưu môn, chương trình/module và câu hỏi chờ theo conversation ID. |
 | `src/agent/conversationFollowUp.ts`, `conversationTurnQueue.ts` | Xử lý câu hỏi tiếp, hỏi lại khi mơ hồ và tuần tự lượt trong cùng một tiến trình. |
+| `conversation_contexts.pending` | Lưu cả lựa chọn hướng tra cứu và phạm vi đang chờ để tiếp tục khi người dùng trả lời ngắn; dữ liệu tách theo conversation ID. |
 | `src/services/csvCatalog.ts` | Tra CSV cục bộ; cache thay đổi theo kích thước và thời gian sửa. |
 | `src/services/conditionParser.ts`, `conditionFormatter.ts` | Phân tích và diễn giải biểu thức theo quy ước người dùng xác nhận, giữ nguyên các chuỗi lỗi. |
+| `src/services/conditionReasoning.ts`, `conditionAdvice.ts`, `conditionScenario.ts` | Tính các nhánh và điều kiện còn lại, trình bày quan hệ trực tiếp, xử lý một số giả định nối tiếp theo các môn đã hiển thị; không suy đã đạt từ đã học. |
 | `src/services/conditionGraph.ts`, `conditionReply.ts`, `conditionForwardReply.ts` | Tra quan hệ hai chiều nhiều tầng có giới hạn; giữ biểu thức đầy đủ, nhánh thay thế và cảnh báo dữ liệu thiếu. |
 | `src/services/conditionTreeSvg.ts`, `treeImageStore.ts` | Vẽ SVG từ đồ thị CSV và lưu tạm ảnh có giới hạn. |
 | `src/services/conditionReferences.ts` | Tìm mã nguyên vẹn trong chuỗi nguồn và phát hiện mã có hậu tố `?` dễ nhầm. |
@@ -103,9 +105,13 @@ erDiagram
 - Mỗi cạnh `A → B` chỉ cho biết A xuất hiện trong điều kiện của B; phải xem biểu thức đầy đủ để hiểu nhánh VÀ/HOẶC. Đường nhiều tầng là đường tham chiếu, không mặc định là các môn bắt buộc.
 - Câu chào, câu ngoài phạm vi và câu chưa rõ được xử lý theo Phase 1; không sinh câu trả lời kiến thức chung.
 - Không dùng Gemini để tự tạo dữ kiện học phần hoặc quan hệ không có trong nguồn.
-- Câu hỏi tự nhiên có thể được gửi đến Gemini kèm các mã môn đang nói tới và thông tin có/không có chương trình đã lưu; không gửi tên chương trình đã lưu hay toàn bộ lịch sử cho bước phân loại. Bộ kiểm tra từ khóa chỉ giúp tránh gửi một số thông tin đăng nhập rõ ràng, không bảo đảm lọc hết dữ liệu nhạy cảm. Không coi JSON hợp lệ là bằng chứng mô hình hiểu đúng ý.
+- Câu hỏi tự nhiên có thể được gửi đến Gemini kèm các mã môn đang nói tới, thông tin có/không có chương trình đã lưu và tối đa 4 tin ngắn gần đây từ 10 tin mới nhất. Tin trước lệnh xóa ngữ cảnh, tin dài trên 600 ký tự và tin có một số từ khóa thông tin đăng nhập được bỏ qua; không gửi riêng tên chương trình đã lưu hay toàn bộ lịch sử. Bộ lọc không bảo đảm loại hết thông tin nhạy cảm. Không coi JSON hợp lệ là bằng chứng mô hình hiểu đúng ý.
+- Với giả định không học và không đăng ký song hành một môn, `absenceConditionReply` chỉ xác định điều kiện trực tiếp bắt buộc môn đó khi mã xuất hiện trong mọi nhánh sau khi phân tích VÀ/HOẶC. Nhánh thay thế không chứng minh sinh viên đủ điều kiện; chuỗi không phân tích được và giới hạn kết quả phải được nêu. Không đồng nhất giả định này với chưa học hoặc không đạt.
 - `deduplication_key` unique trong database chặn retry/replay tạo interaction trùng.
 - Gemini quota kiểm tra trước khi gọi model; token của bước phân loại được cộng vào audit và tính cả khi xét lượt model tiếp theo trong cùng request. Hạn mức và thống kê chưa có bảo đảm đồng thời giữa nhiều instance; timeout có thể không nhận được thống kê token của nhà cung cấp.
+- Bước Phase 6a giới hạn `/ai/reply` trong một tiến trình, yêu cầu admin key cho `/bot-control/*` và ngừng ghi `final_prompt` thô ở audit mới. Đầu vào chứa một số từ khóa bí mật rõ ràng bị từ chối trước khi lưu; câu hỏi gốc khác vẫn ở messages/interactions. Đây chưa phải xác thực người dùng hoặc giới hạn đa tiến trình; xem [kiểm thử Phase 6](PHASE_6_TESTING.md).
+- Sau khi người dùng duyệt chính sách, dữ liệu `local-v1` cũ hơn 30 ngày được dọn khi API khởi động và mỗi 24 giờ; admin có thể xóa một hội thoại local theo request ID. Backup tối đa 7 ngày là yêu cầu vận hành, chưa có bằng chứng cấu hình backup của môi trường này. Xem [kiểm thử Phase 6](PHASE_6_TESTING.md).
+- Selenium local ưu tiên mã chat DOM; có thể dùng bốn ID tin đang hiển thị làm dấu kiểm tra đích nhưng chế độ này mặc định tắt và cần bật rõ cho chat thử. Khi bật, bot chỉ xử lý chat đầu tiên có bốn ID trong lần chạy đó. Nó đọc các tin đang render theo thứ tự DOM; không bảo đảm thu đủ tin bị Teams loại khỏi DOM. Việc giao tin đúng hai tài khoản chưa nghiệm thu thực tế; xem [kiểm thử Phase 7](PHASE_7_TESTING.md).
 - SVG từ CSV và PNG nhóm ToolHub được lưu tạm trong memory tối đa 15 phút; SVG có thể bị loại sớm khi đầy bộ nhớ. Cần `AGENT_PUBLIC_BASE_URL` truy cập được từ người xem.
 - Admin API fail closed nếu không cấu hình hoặc sai `ADMIN_API_KEY`.
 - `/ai/reply` và control chỉ nhận kết nối loopback với host/origin cục bộ và không chấp nhận header chuyển tiếp; đây không phải xác thực người dùng hoặc bảo đảm an toàn khi có reverse proxy.

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { GeminiClient } from "./geminiClient";
+import { GeminiClient, RoutedGeminiClient } from "./geminiClient";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -101,6 +101,23 @@ test("requests a bounded structured interpretation from Gemini", async () => {
   assert.equal(hasTimeout, true);
 });
 
+test("planner requests structured JSON while grounded answer accepts prose", async () => {
+  const bodies: Record<string, unknown>[] = [];
+  const client = new GeminiClient({ apiKey: "test-key", model: "gemini-test",
+    fetch: async (_input, init) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return jsonResponse({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: "{}" }] } }] });
+    } });
+  await client.generate([], "{}", { purpose: "planning" });
+  await client.generate([], "{}", { purpose: "grounded_answer" });
+  const planning = bodies[0].generationConfig as { responseMimeType?: string; responseJsonSchema?: { required?: string[] } };
+  const answer = bodies[1].generationConfig as { responseMimeType?: string; responseJsonSchema?: unknown };
+  assert.equal(planning.responseMimeType, "application/json");
+  assert.ok(planning.responseJsonSchema?.required?.includes("courseCodes"));
+  assert.equal(answer.responseMimeType, undefined);
+  assert.equal(answer.responseJsonSchema, undefined);
+});
+
 test("distinguishes provider rate limits and timeouts for safe fallback", async () => {
   const limited = new GeminiClient({ apiKey: "test-key", model: "gemini-test",
     fetch: async () => jsonResponse({ error: { message: "provider limit" } }, 429) });
@@ -112,4 +129,60 @@ test("distinguishes provider rate limits and timeouts for safe fallback", async 
   const timeoutResult = await timedOut.generate([], "test", { purpose: "understanding" });
   assert.equal(timeoutResult.ok, false);
   if (!timeoutResult.ok) assert.equal(timeoutResult.code, "MODEL_TIMEOUT");
+});
+
+test("uses only selected fallback after a provider 429 and records each call", async () => {
+  const calls: string[] = [];
+  const recorded: { model: string; outcome: string }[] = [];
+  const client = new RoutedGeminiClient({
+    async settings() { return { primaryModel: "gemini-primary", fallbackModels: ["gemini-backup"], autoFallback: true }; },
+    async record(call) { recorded.push(call); }
+  }, model => ({ async generate() {
+    calls.push(model);
+    return model === "gemini-primary" ? { ok: false as const, code: "MODEL_RATE_LIMITED" as const, reply: "429" }
+      : { ok: true as const, reply: "ok", modelName: model };
+  } }));
+  const result = await client.generate([], "hello");
+  assert.equal(result.ok, true);
+  assert.deepEqual(calls, ["gemini-primary", "gemini-backup"]);
+  assert.deepEqual(recorded.map(item => item.outcome), ["MODEL_RATE_LIMITED", "success"]);
+});
+
+test("keeps the successful backup active and attributes calls to it until routing is reset", async () => {
+  const calls: string[] = [];
+  const recorded: { model: string; tokens: number }[] = [];
+  const selected: string[] = [];
+  const client = new RoutedGeminiClient({
+    async settings() { return { primaryModel: "gemini-primary", fallbackModels: ["gemini-backup"], autoFallback: true }; },
+    async record(call) { recorded.push(call); },
+    selectModel(model) { selected.push(model); }
+  }, model => ({ async generate() {
+    calls.push(model);
+    return model === "gemini-primary" ? { ok: false as const, code: "MODEL_RATE_LIMITED" as const, reply: "429" }
+      : { ok: true as const, reply: "ok", modelName: model,
+        usage: { promptTokens: 5, completionTokens: 2, thinkingTokens: 0, totalTokens: 7 } };
+  } }));
+  await client.generate([], "first");
+  await client.generate([], "second");
+  assert.deepEqual(calls, ["gemini-primary", "gemini-backup", "gemini-backup"]);
+  assert.deepEqual(recorded, [{ model: "gemini-primary", purpose: "default", outcome: "MODEL_RATE_LIMITED", tokens: 0 },
+    { model: "gemini-backup", purpose: "default", outcome: "success", tokens: 7 },
+    { model: "gemini-backup", purpose: "default", outcome: "success", tokens: 7 }]);
+  assert.equal(selected.at(-1), "gemini-backup");
+  client.resetRouting();
+  await client.generate([], "third");
+  assert.deepEqual(calls.slice(-2), ["gemini-primary", "gemini-backup"]);
+});
+
+test("does not switch models when disabled or when error is not 429", async () => {
+  for (const scenario of [{ autoFallback: false, code: "MODEL_RATE_LIMITED" as const },
+    { autoFallback: true, code: "MODEL_UNAVAILABLE" as const }]) {
+    const calls: string[] = [];
+    const client = new RoutedGeminiClient({
+      async settings() { return { primaryModel: "gemini-primary", fallbackModels: ["gemini-backup"], autoFallback: scenario.autoFallback }; },
+      async record() {}
+    }, model => ({ async generate() { calls.push(model); return { ok: false as const, code: scenario.code, reply: "error" }; } }));
+    await client.generate([], "hello");
+    assert.deepEqual(calls, ["gemini-primary"]);
+  }
 });

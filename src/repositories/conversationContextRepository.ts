@@ -5,10 +5,15 @@ import { AppError } from "../utils/appError";
 export type ProgramSelection = { name: string; file: string; version: string | null; moduleName?: string };
 export type PendingConversation =
   | { kind: "course"; question: string; candidates: string[] }
-  | { kind: "scope"; question: string; codes: string[] }
+  | { kind: "scenario"; candidates: string[]; studied: string[] }
+  | { kind: "direction"; code: string }
+  | { kind: "scope"; question: string; codes: string[]; includeForward?: boolean; absence?: boolean }
   | { kind: "program"; resume?: { question: string; codes: string[] } }
   | { kind: "module"; resume?: { question: string; codes: string[] } };
-export type ConversationContext = { courses: string[]; pending?: PendingConversation; program?: ProgramSelection };
+export type GradeFacts = { course: string; processScore?: number; finalScore?: number; targetScore?: number };
+export type ConversationContext = { courses: string[]; conditionTargets?: string[]; pending?: PendingConversation;
+  program?: ProgramSelection; grade?: GradeFacts; grades?: Record<string, GradeFacts>;
+  courseHistory?: string[]; recommendations?: string[]; gradeTargets?: string[] };
 
 export interface ConversationContextStore {
   get(conversationId: string): Promise<ConversationContext | undefined>;
@@ -18,6 +23,8 @@ export interface ConversationContextStore {
 const courseCode = /^\d*[A-Z]{2,10}\d{3,6}[A-Z]?$/;
 const validCodes = (value: unknown): value is string[] => Array.isArray(value) && value.length <= 8 &&
   value.every(code => typeof code === "string" && courseCode.test(code)) && new Set(value).size === value.length;
+const validScenarioCandidates = (value: unknown): value is string[] => Array.isArray(value) && value.length <= 10 &&
+  value.every(code => typeof code === "string" && courseCode.test(code)) && new Set(value).size === value.length;
 const bounded = (value: unknown, limit: number): value is string => typeof value === "string" && value.length > 0 && value.length <= limit;
 
 /** Reject corrupt state rather than using it as a different student's context. */
@@ -26,6 +33,48 @@ export function validateConversationContext(value: unknown): ConversationContext
   const state = value as Record<string, unknown>;
   if (!validCodes(state.courses)) throw new Error("Invalid conversation courses");
   const result: ConversationContext = { courses: [...state.courses] };
+  if (state.courseHistory !== undefined) {
+    if (!validCodes(state.courseHistory)) throw new Error("Invalid course history");
+    result.courseHistory = [...state.courseHistory];
+  }
+  if (state.recommendations !== undefined) {
+    if (!validCodes(state.recommendations)) throw new Error("Invalid recommendations");
+    result.recommendations = [...state.recommendations];
+  }
+  if (state.gradeTargets !== undefined) {
+    if (!Array.isArray(state.gradeTargets) || state.gradeTargets.length > 4 ||
+        state.gradeTargets.some(value => typeof value !== "string" || !/^(?:A\+?|B\+?|C\+?|D\+?|F)$/.test(value)) ||
+        new Set(state.gradeTargets).size !== state.gradeTargets.length) throw new Error("Invalid grade targets");
+    result.gradeTargets = [...state.gradeTargets];
+  }
+  if (state.grade !== undefined) {
+    if (!state.grade || typeof state.grade !== "object" || Array.isArray(state.grade)) throw new Error("Invalid grade context");
+    const grade = state.grade as Record<string, unknown>;
+    if (typeof grade.course !== "string" || !courseCode.test(grade.course) ||
+        ["processScore", "finalScore", "targetScore"].some(key => grade[key] !== undefined &&
+          (typeof grade[key] !== "number" || !Number.isFinite(grade[key]) || (grade[key] as number) < 0 || (grade[key] as number) > 10)))
+      throw new Error("Invalid grade context");
+    result.grade = { course: grade.course,
+      ...(grade.processScore !== undefined ? { processScore: grade.processScore as number } : {}),
+      ...(grade.finalScore !== undefined ? { finalScore: grade.finalScore as number } : {}),
+      ...(grade.targetScore !== undefined ? { targetScore: grade.targetScore as number } : {}) };
+  }
+  if (state.grades !== undefined) {
+    if (!state.grades || typeof state.grades !== "object" || Array.isArray(state.grades) ||
+        Object.keys(state.grades).length > 8) throw new Error("Invalid grade history");
+    result.grades = {};
+    for (const [key, value] of Object.entries(state.grades as Record<string, unknown>)) {
+      const checked = validateConversationContext({ courses: [], grade: value }).grade;
+      if (!courseCode.test(key) || checked?.course !== key) throw new Error("Invalid grade history");
+      result.grades[key] = checked;
+    }
+  }
+  if (state.conditionTargets !== undefined) {
+    if (!Array.isArray(state.conditionTargets) || state.conditionTargets.length > 10 ||
+        !state.conditionTargets.every(code => typeof code === "string" && courseCode.test(code)) ||
+        new Set(state.conditionTargets).size !== state.conditionTargets.length) throw new Error("Invalid condition targets");
+    result.conditionTargets = [...state.conditionTargets] as string[];
+  }
   if (state.program !== undefined) {
     if (!state.program || typeof state.program !== "object" || Array.isArray(state.program)) throw new Error("Invalid program selection");
     const p = state.program as Record<string, unknown>;
@@ -48,8 +97,14 @@ export function validateConversationContext(value: unknown): ConversationContext
     }
     else if (p.kind === "course" && bounded(p.question, 1000) && validCodes(p.candidates))
       result.pending = { kind: "course", question: p.question, candidates: [...p.candidates] };
-    else if (p.kind === "scope" && bounded(p.question, 1000) && validCodes(p.codes) && p.codes.length === 1)
-      result.pending = { kind: "scope", question: p.question, codes: [...p.codes] };
+    else if (p.kind === "scenario" && validScenarioCandidates(p.candidates) && p.candidates.length > 1 && validCodes(p.studied) && p.studied.length > 0)
+      result.pending = { kind: "scenario", candidates: [...p.candidates], studied: [...p.studied] };
+    else if (p.kind === "direction" && typeof p.code === "string" && courseCode.test(p.code))
+      result.pending = { kind: "direction", code: p.code };
+    else if (p.kind === "scope" && bounded(p.question, 1000) && validCodes(p.codes) && p.codes.length === 1 &&
+        (p.includeForward === undefined || typeof p.includeForward === "boolean") &&
+        (p.absence === undefined || typeof p.absence === "boolean") && !(p.includeForward && p.absence))
+      result.pending = { kind: "scope", question: p.question, codes: [...p.codes], ...(p.includeForward ? { includeForward: true } : {}), ...(p.absence ? { absence: true } : {}) };
     else throw new Error("Invalid pending question");
   }
   return result;

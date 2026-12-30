@@ -3,6 +3,9 @@ import path from "node:path";
 import type { AgentReply } from "../domain/agent";
 import { logger } from "../utils/logger";
 import { compactConditionLegend, describeCondition } from "./conditionFormatter";
+import { parseCondition } from "./conditionParser";
+import { conditionAlternatives } from "./conditionReasoning";
+import { uniqueCourseNames } from "./conditionAdvice";
 
 const snapshot = { file: "courses.20261026 1.csv", date: "2026-10-26" };
 const sourceLabel = "Nguồn: CSV học phần ngày 26/10/2026.";
@@ -143,7 +146,17 @@ export function parseCatalogQuestion(text: string) {
   return { term, fields, codes, followUp: fields.length > 0 && !term };
 }
 
-function formatResult(query: string, { total, results }: Result, fields: string[]): string {
+function formatConditionAlternatives(raw: string, names: ReadonlyMap<string, string>): string[] {
+  const parsed = parseCondition(raw);
+  if (!parsed.ok) return [];
+  const expanded = conditionAlternatives(parsed.expression);
+  if (!expanded.ok || expanded.alternatives.length < 2) return [];
+  const label = { prior: "học trước", prerequisite: "học và đạt trước", concurrent: "học trước hoặc cùng kỳ" } as const;
+  return ["Bạn cần đáp ứng một trong các trường hợp sau (các trường hợp là lựa chọn HOẶC):", ...expanded.alternatives.map((items, index) =>
+    `- Trường hợp ${index + 1}: ${items.map(item => `${item.code}${names.has(item.code) ? ` — ${names.get(item.code)}` : ""} (${label[item.relation]})`).join(" VÀ ")}.`)];
+}
+
+function formatResult(query: string, { total, results }: Result, fields: string[], names: ReadonlyMap<string, string>): string {
   if (!total) return `Chưa tìm thấy học phần ${query} trong bản CSV này.`;
   const row = results[0];
   if (total === 1) {
@@ -152,11 +165,14 @@ function formatResult(query: string, { total, results }: Result, fields: string[
       return `${row["Mã học phần"]} — ${row["Tên học phần"]} có ${row[fields[0]]} ${unit}.`;
     }
     const selectedFields = fields.length ? fields : ["Số tín chỉ", "Viện Quản lý", "Học phần điều kiện"];
+    const options = selectedFields.includes("Học phần điều kiện") && row["Học phần điều kiện"]
+      ? formatConditionAlternatives(row["Học phần điều kiện"], names) : [];
     return [
       `${row["Mã học phần"]} — ${row["Tên học phần"]}`,
+      ...options,
       ...selectedFields.map(field => `${field}: ${row[field] || "Chưa có thông tin trong CSV"}`),
       ...(selectedFields.includes("Học phần điều kiện") && row["Học phần điều kiện"]
-        ? [`Diễn giải: ${describeCondition(row["Học phần điều kiện"], true)}`, compactConditionLegend]
+        ? [...(options.length ? [] : [`Diễn giải: ${describeCondition(row["Học phần điều kiện"], true)}`]), compactConditionLegend]
         : [])
     ].join("\n");
   }
@@ -184,7 +200,10 @@ export async function replyFromCsv(query: string, lookup: Lookup = searchSnapsho
       return result;
     }));
     const singleCode = terms.length === 1 && results[0].total === 1 ? results[0].results[0]["Mã học phần"] : null;
-    return { ...base, reply: [sourceLabel, ...results.map((result, i) => formatResult(terms[i], result, question.fields))].join("\n\n"),
+    const needsNames = lookup === searchSnapshot && (!question.fields.length || question.fields.includes("Học phần điều kiện")) &&
+      results.some(result => result.total === 1 && Boolean(result.results[0]?.["Học phần điều kiện"]));
+    const names = needsNames ? uniqueCourseNames(await getCsvCatalogRows()) : new Map<string, string>();
+    return { ...base, reply: [...results.map((result, i) => formatResult(terms[i], result, question.fields, names)), sourceLabel].join("\n\n"),
       audit: { status: "success", toolRequest: { query, terms, fields: question.fields },
         toolResponseSummary: { ...snapshot, total: results.reduce((n, r) => n + r.total, 0), courseCode: singleCode,
           candidates: terms.length === 1 ? [...new Set(results[0].results.map(row => row["Mã học phần"].toUpperCase()))].slice(0, 3) : [] } } };

@@ -1,9 +1,11 @@
 import type { AiReplySource } from "../domain/aiReply";
+import { env } from "../config/env";
 
 type AgentApiSuccessBody = {
   reply?: unknown;
   requestId?: unknown;
   deduplicated?: unknown;
+  understandingReason?: unknown;
 };
 
 type AgentApiErrorBody = {
@@ -24,6 +26,7 @@ export type AgentReply = {
   reply: string;
   requestId: string;
   deduplicated: boolean;
+  understandingReason?: string;
 };
 
 export type BotControlStatus = {
@@ -100,7 +103,7 @@ export class AgentApiClient {
             : "UNKNOWN_ERROR";
 
         throw new AgentApiError(
-          `Agent API returned HTTP ${response.status} (${errorCode})`,
+          `API xử lý tin trả lỗi HTTP ${response.status} (${errorCode})`,
           requestId
         );
       }
@@ -111,13 +114,14 @@ export class AgentApiClient {
         typeof success.requestId !== "string" ||
         typeof success.deduplicated !== "boolean"
       ) {
-        throw new AgentApiError("Agent API returned an invalid response", requestId);
+        throw new AgentApiError("API xử lý tin trả dữ liệu không hợp lệ", requestId);
       }
 
       return {
         reply: success.reply,
         requestId: success.requestId,
-        deduplicated: success.deduplicated
+        deduplicated: success.deduplicated,
+        ...(typeof success.understandingReason === "string" ? { understandingReason: success.understandingReason } : {})
       };
     } catch (error) {
       if (error instanceof AgentApiError) {
@@ -125,8 +129,8 @@ export class AgentApiClient {
       }
 
       const message = error instanceof Error && error.name === "AbortError"
-        ? "Agent API request timed out"
-        : "Unable to reach Agent API";
+        ? "Hết thời gian chờ API xử lý tin"
+        : "Không kết nối được API xử lý tin";
       throw new AgentApiError(message);
     } finally {
       clearTimeout(timeout);
@@ -148,7 +152,7 @@ export class AgentApiClient {
         (data as BotControlStatus).mode !== "test_only") ||
       typeof (data as BotControlStatus).updatedAt !== "string"
     ) {
-      throw new AgentApiError("Bot control API returned an invalid response", response.requestId);
+      throw new AgentApiError("API quản lý bot trả dữ liệu không hợp lệ", response.requestId);
     }
 
     return data as BotControlStatus;
@@ -170,7 +174,8 @@ export class AgentApiClient {
     try {
       const response = await fetch(`${this.baseUrl}${path}`, {
         method,
-        headers: body ? { "Content-Type": "application/json" } : undefined,
+        headers: { ...(body ? { "Content-Type": "application/json" } : {}),
+          ...(env.admin.apiKey ? { "x-admin-api-key": env.admin.apiKey } : {}) },
         ...(body ? { body: JSON.stringify(body) } : {}),
         signal: abortController.signal
       });
@@ -178,7 +183,7 @@ export class AgentApiClient {
       const requestId = getRequestId(data);
 
       if (!response.ok) {
-        throw new AgentApiError(`Bot control API returned HTTP ${response.status}`, requestId);
+        throw new AgentApiError(`API quản lý bot trả lỗi HTTP ${response.status}`, requestId);
       }
 
       return { data, requestId };
@@ -188,8 +193,8 @@ export class AgentApiClient {
       }
 
       const message = error instanceof Error && error.name === "AbortError"
-        ? "Bot control API request timed out"
-        : "Unable to reach Bot control API";
+        ? "Hết thời gian chờ API quản lý bot"
+        : "Không kết nối được API quản lý bot";
       throw new AgentApiError(message);
     } finally {
       clearTimeout(timeout);

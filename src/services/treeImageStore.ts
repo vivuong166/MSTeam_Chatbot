@@ -65,5 +65,5 @@ export class TreeImageStore {
   }
 }
 
-export const treeImageStore = new TreeImageStore();
+export const treeImageStore = new TreeImageStore({ maxEntries: 100, maxBytes: 1_000_000 });
 export const conditionTreeSvgStore = new TreeImageStore({ maxEntries: 100, maxBytes: 300_000 });

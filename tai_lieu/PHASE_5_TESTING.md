@@ -87,6 +87,34 @@ Gửi từng câu và chờ bot trả lời trước khi gửi câu tiếp theo:
 
 Nếu không thấy ô **Hiểu câu hỏi**, F5 lại trang. Nếu hiển thị **Quy tắc dự phòng**, ghi lại lý do trong ô đó khi báo kết quả; không cần gửi API key. Lần kiểm tra API riêng: hai lượt Gemini thật thành công, sau đó nhà cung cấp trả HTTP 429 (giới hạn sử dụng). Có thể kiểm tra hạn mức đang áp dụng trong [Google AI Studio](https://aistudio.google.com/rate-limit?timeRange=last-28-days); không tự suy đoán đây là giới hạn theo phút hay theo ngày. API cổng 3000 đã gặp timeout trong môi trường thử; không coi health báo đã cấu hình key là bằng chứng Gemini luôn sẵn sàng.
 
+## Bài 6 — Các phương án điều kiện
+
+1. Gửi `Điều kiện để học IT4735 là gì?`. Bot đưa ba trường hợp: IT3030 và IT3080; IT3283 và IT3080; hoặc IT3083. Dòng điều kiện gốc và quy ước vẫn được giữ để đối chiếu.
+2. Gửi `IT3030 là điều kiện của môn nào?` và nếu bot hỏi phạm vi, chọn phạm vi muốn kiểm tra. Với IT4210, bot nêu giả định đã học IT3030 thì điều kiện học phần được đáp ứng; với IT4630 cần thêm IT3040; với IT4735 cần thêm IT3080 hoặc IT3083.
+3. Ngay sau đó gửi `Nếu tôi học IT3083 rồi thì sao?`. Bot xác định IT4735 từ danh sách vừa hiển thị, trả rằng điều kiện học phần đã được đáp ứng theo giả định và không cần hoàn thành các nhánh lựa chọn khác.
+4. Gửi lại `IT3030 là điều kiện của môn nào?`, sau đó gửi `Nếu tôi học IT3030 rồi thì sao?`. Vì nhiều môn phù hợp, bot hỏi lại môn đích; gửi `1` hoặc một mã được liệt kê để bot tiếp tục.
+5. Hỏi `MI1141 là tiên quyết của môn nào?`. Giả định đã học MI1141 không được tự đổi thành đã đạt MI1141; bot phải giữ yêu cầu đạt đối với dấu `!`.
+
+Phần triển khai này bổ sung tính các phương án và điều kiện còn lại cho truy vấn điều kiện trực tiếp, cùng một số câu giả định nối tiếp trong phạm vi các môn vừa hiển thị. Nếu nhiều môn phù hợp, bot hỏi lại số hoặc mã môn. Chưa phải refactor toàn bộ tầng sinh câu trả lời; việc Gemini diễn đạt mọi intent và hiểu các cách hỏi giả định khác còn cần hoàn thiện.
+
+## Bài 7 — Trả lời “cả hai” sau câu hỏi làm rõ
+
+1. Dùng một **User test** mới và bỏ chọn dùng lại message ID.
+2. Gửi `IT1010 liên quan đến những môn nào?`. Bot hỏi bạn muốn xem điều kiện để học IT1010, các môn có IT1010 trong điều kiện, hay cả hai.
+3. Gửi `cả hai`. Bot phải trả cả điều kiện học IT1010 và danh sách các môn có IT1010 trong điều kiện; không hỏi lại mã môn.
+4. Với hội thoại khác, chọn `Chọn chương trình Kỹ thuật Máy tính`, lặp lại bước 2–3. Trước khi liệt kê chiều tra ngược, bot hỏi phạm vi `1` hoặc `2`; chọn một phạm vi để nhận cả hai phần.
+
+Câu hỏi làm rõ được lưu trong ngữ cảnh của hội thoại. Để hiểu câu hỏi nối tiếp, Gemini nhận câu mới, các mã môn đang nhớ, trạng thái có chương trình đã chọn và tối đa 4 tin gần đây phù hợp trong 10 tin mới nhất. Các tin dài trên 600 ký tự hoặc có một số từ khóa thông tin đăng nhập được bỏ qua; không gửi phần trước lệnh `Xóa ngữ cảnh`. Đây không phải toàn bộ lịch sử và không bảo đảm lọc hết thông tin nhạy cảm. Cần phân biệt ngữ cảnh do chương trình lưu với những tin được gửi đến Gemini.
+
+## Bài 8 — Câu trả lời ngắn và giả định không học
+
+1. Dùng Safe test với một User test mới, bỏ chọn dùng lại message ID. Gửi `Xóa ngữ cảnh`.
+2. Gửi `IT1010 liên quan đến những môn nào?`. Khi bot hỏi chiều tra cứu, gửi `học phần có IT1010`. Bot phải trả các môn có mã này trong điều kiện, không chỉ thông tin riêng của IT1010. Nếu trước đó đã chọn chương trình, chọn thêm phạm vi theo yêu cầu của bot.
+3. Gửi `Xóa ngữ cảnh`, rồi `nếu không học IT1010 thì sẽ không học được môn nào`. Bot tách các điều kiện bắt buộc IT1010 ở mọi phương án khỏi các điều kiện có phương án không cần IT1010. Trong CSV hiện tại, ví dụ ET3000 thuộc nhóm đầu, EE3480 thuộc nhóm sau. Đây là giả định không học trước và không học song hành, chưa phải kết luận đăng ký thực tế.
+4. Gửi `Chọn chương trình Kỹ thuật Máy tính`, rồi gửi lại câu ở bước 3. Bot hỏi phạm vi; gửi `1` để lọc theo chương trình, hoặc gửi lại câu và chọn `2` để xem toàn bộ CSV.
+
+Các trường hợp này hiện do quy tắc và phép tính trong code xử lý; mục **Hiểu câu hỏi** ghi **Quy tắc**, không chứng minh Gemini đã đọc hoặc hiểu chúng. Kết quả chỉ xét điều kiện trực tiếp có trong CSV. Nếu có điều kiện chưa phân tích được, bot ghi rõ; mỗi nhóm hiển thị tối đa 50 môn, tổng số điều kiện được phân tích tối đa 200 và có báo phần bị giới hạn.
+
 ## Teams và kiểm thử tự động
 
 Bạn xác nhận Enter gửi tin và Shift+Enter xuống dòng. Adapter nhập từng dòng bằng Shift+Enter rồi Enter một lần; [Microsoft cũng mô tả Shift+Enter là phím xuống dòng](https://support.microsoft.com/en-us/accessibility/teams/keyboard-shortcuts-for-microsoft-teams). Test tự động dùng WebDriver giả, chưa chứng minh thao tác thực tế với phiên Teams của bạn. Chỉ kiểm tra Teams bằng tài khoản/chat thử nghiệm được phép; việc gửi đúng chat và xác thực danh tính vẫn thuộc các phần chưa hoàn thành.

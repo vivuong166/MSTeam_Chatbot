@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { AiReplyService, type PreparedAiReplyRequest } from "./aiReplyService";
+import { localConversationKey } from "../identity/localIdentity";
 import type { AgentReply } from "../domain/agent";
 import type { InteractionStart } from "../repositories/interactionRepository";
 
@@ -11,6 +12,28 @@ const input: PreparedAiReplyRequest = {
   messageId: "message-1",
   text: "Vẽ cây IT3030"
 };
+
+test("switching between display identities reuses each person's database conversation", async () => {
+  const ids = new Map<string, string>();
+  const calls: string[] = [];
+  const service = new AiReplyService({
+    conversationStore: { async getOrCreate(source, userKey) {
+      if (!ids.has(userKey)) ids.set(userKey, `conversation-${ids.size + 1}`);
+      return { id: ids.get(userKey)!, source, userKey, identityType: "anonymous" };
+    } },
+    interactionStore: { async start() { return { kind: "started", interactionId: "test-interaction" }; },
+      async complete() {}, async fail() {} },
+    agentResponder: { async reply(request) {
+      calls.push(request.conversationId!);
+      return { reply: "test", intent: "general", toolUsed: "none" };
+    } }
+  });
+  const first = "teams-display:Nguyễn Văn A 20235663";
+  const second = "teams-display:Nguyễn Văn A 20235664";
+  for (const userKey of [first, second, first]) await service.reply({ ...input, userKey });
+  assert.deepEqual(calls, ["conversation-1", "conversation-2", "conversation-1"]);
+  assert.ok(ids.has(localConversationKey("teams", first, "agent")));
+});
 
 function createService(startResult: InteractionStart) {
   const agentCalls: Array<{ userId: string; message: string }> = [];

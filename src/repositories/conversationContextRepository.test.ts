@@ -8,8 +8,17 @@ test("validates stored context and rejects malformed course or pending data", ()
   const valid = { courses: ["IT4060"], pending: { kind: "course", question: "Vẽ cây môn này", candidates: ["IT4060"] },
     program: { name: "Kỹ thuật Máy tính", file: "program.xlsx", version: "v2023" } };
   assert.deepEqual(validateConversationContext(valid), valid);
+  const scenario = { courses: ["IT3030"], conditionTargets: ["IT4210", "IT4735"],
+    pending: { kind: "scenario", candidates: ["IT4210", "IT4735"], studied: ["IT3030"] } };
+  assert.deepEqual(validateConversationContext(scenario), scenario);
+  assert.deepEqual(validateConversationContext({ courses: [], pending: { kind: "direction", code: "IT1010" } }),
+    { courses: [], pending: { kind: "direction", code: "IT1010" } });
+  assert.deepEqual(validateConversationContext({ courses: [], pending: { kind: "scope", question: "IT1010", codes: ["IT1010"], includeForward: true } }),
+    { courses: [], pending: { kind: "scope", question: "IT1010", codes: ["IT1010"], includeForward: true } });
   for (const invalid of [{ courses: ["bad-code"] }, { courses: ["IT4060", "IT4060"] },
     { courses: [], pending: { kind: "scope", question: "x", codes: [] } },
+    { courses: [], conditionTargets: ["IT4210", "IT4210"] },
+    { courses: [], pending: { kind: "scenario", candidates: ["IT4210"], studied: ["IT3030"] } },
     { courses: [], program: { name: "A", file: "x", version: 123 } }]) {
     assert.throws(() => validateConversationContext(invalid));
   }

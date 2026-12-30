@@ -14,7 +14,7 @@ export class MessageRepository {
         `SELECT role, content
          FROM messages
          WHERE conversation_id = $1
-         ORDER BY created_at DESC
+         ORDER BY created_at DESC, id DESC
          LIMIT $2`,
         [conversationId, HISTORY_LIMIT]
       );

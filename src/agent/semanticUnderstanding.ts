@@ -78,7 +78,7 @@ export type SemanticQuestion = { question: string; scopeQuestion: string } |
 export function normalizeSpacedCourseCodes(text: string, codes: string[]): string {
   const counts = new Map<string, number>();
   for (const code of codes) counts.set(code.toUpperCase(), (counts.get(code.toUpperCase()) || 0) + 1);
-  return text.replace(/\b(\d*[a-z]{2,10})\s+(\d{3,6}[a-z]?)\b/gi, (original, prefix: string, number: string) => {
+  return text.replace(/\b(\d*[a-z]{2,10})[\s-]+(\d{3,6}[a-z]?)\b/gi, (original, prefix: string, number: string) => {
     const joined = (prefix + number).toUpperCase();
     return counts.get(joined) === 1 && !counts.has(`${joined}?`) ? joined : original;
   });

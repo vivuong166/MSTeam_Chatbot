@@ -183,6 +183,54 @@ test("remembers a selected program, asks reverse-query scope and honors both cho
   assert.equal(contexts.entries.get("program-a")?.program?.moduleName, undefined);
 });
 
+test("uses the displayed condition context for a hypothetical follow-up", async () => {
+  const { service } = createService([]);
+  const ask = (message: string) => service.reply({ userId: "test", conversationId: "scenario-followup", message });
+  await ask("IT3030 là điều kiện của môn nào?");
+  const result = await ask("Nếu tôi học IT3083 rồi thì sao?");
+  assert.match(result.reply, /IT4735/);
+  assert.match(result.reply, /đã đáp ứng điều kiện học phần/);
+  assert.match(result.reply, /giả định/i);
+});
+
+test("keeps the same course condition after asking another field", async () => {
+  const { service } = createService([]);
+  const ask = (message: string) => service.reply({ userId: "test", conversationId: "scenario-field", message });
+  await ask("Điều kiện IT4735 là gì?");
+  await ask("Còn tín chỉ học phí?");
+  assert.match((await ask("Nếu tôi học IT3083 rồi thì sao?")).reply, /đã đáp ứng điều kiện học phần của IT4735/);
+});
+
+test("asks which displayed course when a hypothetical matches several, and accepts a short choice", async () => {
+  const { service } = createService([]);
+  const ask = (message: string) => service.reply({ userId: "test", conversationId: "scenario-choice", message });
+  await ask("IT3030 là điều kiện của môn nào?");
+  const question = await ask("Nếu tôi học IT3030 rồi thì sao?");
+  assert.match(question.reply, /muốn kiểm tra điều kiện của môn nào/i);
+  assert.match(question.reply, /IT4210/);
+  assert.match((await ask("IT4210")).reply, /IT4210.*đã được đáp ứng|đã đáp ứng.*IT4210/);
+});
+
+test("does not treat a hypothetical studied course as a passed prerequisite", async () => {
+  const { service } = createService([]);
+  const ask = (message: string) => service.reply({ userId: "test", conversationId: "scenario-prerequisite", message });
+  await ask("Điều kiện ET2070 là gì?");
+  const result = await ask("Nếu tôi học MI1141 rồi thì sao?");
+  assert.match(result.reply, /MI1141 \(học và đạt trước\)/);
+  assert.doesNotMatch(result.reply, /đã đáp ứng điều kiện học phần/);
+});
+
+test("keeps hypothetical targets isolated and clears them when the program changes", async () => {
+  const { service } = createService([]);
+  const ask = (id: string, message: string) => service.reply({ userId: "test", conversationId: id, message });
+  await ask("scenario-a", "IT3030 là điều kiện của môn nào?");
+  await ask("scenario-b", "Điều kiện ET2070 là gì?");
+  assert.match((await ask("scenario-a", "Nếu tôi học IT3083 rồi thì sao?")).reply, /IT4735/);
+  assert.doesNotMatch((await ask("scenario-b", "Nếu tôi học IT3083 rồi thì sao?")).reply, /đã đáp ứng điều kiện học phần của IT4735/);
+  await ask("scenario-a", "Chọn chương trình Kỹ thuật Máy tính");
+  assert.doesNotMatch((await ask("scenario-a", "Nếu tôi học IT3083 rồi thì sao?")).reply, /đã đáp ứng điều kiện học phần của IT4735/);
+});
+
 test("distinguishes a one-question program filter from a remembered selection", async () => {
   const { service, contexts, messages } = createService([]);
   const ask = (message: string) => service.reply({ userId: "test", conversationId: "temporary-program", message });
@@ -351,6 +399,7 @@ test("course discovery generates with isolated evidence and records the original
   const result = await service.reply({ userId: "demo", conversationId: "demo", message: "Tìm môn: vi xử lý" });
   assert.equal(result.toolUsed, "course_discovery");
   assert.equal(result.audit?.totalTokens, 12);
+  assert.equal(result.audit?.finalPrompt, undefined);
   assert.ok(result.reply.includes(indexedCourse.excerpt));
   assert.ok(result.reply.includes(evidence.date));
   assert.equal(messages.saved.length, 2);

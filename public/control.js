@@ -2,6 +2,7 @@
   "use strict";
 
   var state = { dirty: false, saving: false, control: null };
+  var adminKey = "";
   var form = document.getElementById("settings-form");
   var autoReplyInput = document.getElementById("auto-reply-input");
   var testOnlyInput = document.getElementById("test-only-input");
@@ -10,12 +11,150 @@
   var dailyUserLimitInput = document.getElementById("daily-user-limit-input");
   var dailyGlobalLimitInput = document.getElementById("daily-global-limit-input");
   var saveButton = document.getElementById("save-button");
+  var geminiSettings = null;
+  var geminiModels = [];
+  var geminiDirty = false;
+  var geminiLimits = {};
+  var geminiLimitEditing = false;
+  var geminiSelectors = ["gemini-primary", "gemini-fallback-1", "gemini-fallback-2", "gemini-fallback-3"];
+
+  function showSelectedGeminiLimit() {
+    var model = document.getElementById("gemini-limit-model").value;
+    document.getElementById("gemini-limit").value = geminiLimits[model] || "";
+    setText("gemini-limit-notice", geminiLimits[model]
+      ? "Mốc đã lưu cho " + model + ": " + geminiLimits[model] + " lượt/ngày."
+      : "Chưa biết hạn mức Google của " + model + "; có thể nhập mốc sau khi kiểm tra AI Studio.");
+    geminiLimitEditing = false;
+  }
+
+  function renderGeminiSelectors() {
+    if (!geminiSettings) return;
+    var values = [geminiSettings.primaryModel].concat(geminiSettings.fallbackModels);
+    geminiSelectors.forEach(function (id, index) {
+      var select = document.getElementById(id);
+      select.textContent = "";
+      if (index) select.add(new Option("Không chọn", ""));
+      Array.from(new Set(geminiModels.concat(values).filter(Boolean))).forEach(function (model) {
+        select.add(new Option(model, model));
+      });
+      select.value = values[index] || "";
+    });
+    document.getElementById("gemini-auto-fallback").checked = geminiSettings.autoFallback;
+  }
+
+  function loadGemini() {
+    if (!adminKey) return;
+    request("GET", "/bot-control/gemini").then(function (data) {
+      if (!geminiDirty) { geminiSettings = data.settings; renderGeminiSelectors(); }
+      geminiLimits = data.limits || {};
+      var activity = data.activity || { running: [], lastCall: null, lastSuccess: null };
+      var activeModels = Array.from(new Set(activity.running.map(function (item) { return item.model; })));
+      var outcomeLabels = { success: "Thành công", MODEL_RATE_LIMITED: "Giới hạn API (429)",
+        MODEL_TIMEOUT: "Hết thời gian chờ", MODEL_UNAVAILABLE: "Không khả dụng",
+        OUTPUT_TRUNCATED: "Phản hồi bị cắt", SERVICE_NOT_CONFIGURED: "Chưa cấu hình" };
+      var timeLabel = function (value) { return new Date(value).toLocaleString("vi-VN"); };
+      var selectedModel = activity.selectedModel || data.settings.primaryModel;
+      setText("gemini-current", "Model đang chọn để gọi: " + selectedModel + (activeModels.length ? " · Đang gọi: " + activeModels.join(", ") : " · Đang chờ câu hỏi"));
+      setText("gemini-last-call", activity.lastCall ? "Lượt gọi gần nhất: " + activity.lastCall.model + " · " +
+        (outcomeLabels[activity.lastCall.outcome] || "Lỗi khác") + " · " + timeLabel(activity.lastCall.createdAt) : "Chưa ghi nhận lượt gọi.");
+      setText("gemini-last-success", activity.lastSuccess ? "Model gọi thành công gần nhất: " + activity.lastSuccess.model +
+        " · " + timeLabel(activity.lastSuccess.createdAt) : "Chưa ghi nhận lượt gọi thành công.");
+      var currentModels = [data.settings.primaryModel].concat(data.settings.fallbackModels);
+      var limitSelect = document.getElementById("gemini-limit-model");
+      var selected = limitSelect.value;
+      limitSelect.textContent = "";
+      currentModels.forEach(function (model) { limitSelect.add(new Option(model, model)); });
+      limitSelect.value = currentModels.includes(selected) ? selected : currentModels[0];
+      if (!geminiLimitEditing) showSelectedGeminiLimit();
+      var allModels = Array.from(new Set(currentModels.concat(data.stats.map(function (item) { return item.model; }))));
+      var node = document.getElementById("gemini-stats");
+      node.replaceChildren();
+      allModels.forEach(function (model) {
+        var item = data.stats.find(function (entry) { return entry.model === model; }) ||
+          { calls: 0, success: 0, failures: 0, tokens: 0, lastOutcome: null };
+        var limit = geminiLimits[model];
+        var card = document.createElement("article");
+        card.className = "gemini-model-card";
+        function add(parent, tag, className, value) {
+          var element = document.createElement(tag);
+          element.className = className;
+          element.textContent = value;
+          parent.appendChild(element);
+          return element;
+        }
+        var header = add(card, "div", "gemini-model-header", "");
+        add(header, "strong", "gemini-model-name", model);
+        add(header, "span", "gemini-model-role", model === data.settings.primaryModel ? "Ưu tiên" :
+          data.settings.fallbackModels.includes(model) ? "Dự phòng" : "Đã sử dụng");
+        if (activeModels.includes(model)) add(card, "p", "gemini-model-active", "Đang xử lý yêu cầu");
+        else if (selectedModel === model) add(card, "p", "gemini-model-active", "Đang được chọn để gọi");
+        var total = add(card, "div", "gemini-model-total", "");
+        add(total, "strong", "gemini-model-count", formatNumber(item.calls));
+        add(total, "span", "gemini-model-limit", limit ? "/ " + formatNumber(limit) : "/ chưa đặt mốc");
+        add(card, "p", "gemini-model-caption", "Lượt gọi bot hôm nay · mốc do admin nhập");
+        var metrics = add(card, "div", "gemini-model-metrics", "");
+        [["Thành công", item.success], ["Lỗi", item.failures], ["Token", item.tokens]].forEach(function (metric) {
+          var cell = add(metrics, "div", "gemini-model-metric", "");
+          add(cell, "span", "", metric[0]);
+          add(cell, "strong", "", formatNumber(metric[1]));
+        });
+        add(card, "p", "gemini-model-last", "Gần nhất: " + (outcomeLabels[item.lastOutcome] || (item.lastOutcome ? "Lỗi khác" : "Chưa gọi")));
+        node.appendChild(card);
+      });
+    }).catch(function () { setText("gemini-stats", "Không tải được thống kê. Hãy chạy migration bot-control và kiểm tra database."); });
+  }
+
+  function saveGeminiLimit(limit) {
+    request("POST", "/bot-control/gemini/display-limit", { model: document.getElementById("gemini-limit-model").value, limit: limit })
+      .then(function () { geminiLimitEditing = false; loadGemini(); })
+      .catch(function (error) { setText("gemini-limit-notice", error.message); });
+  }
+  document.getElementById("gemini-limit-model").addEventListener("change", showSelectedGeminiLimit);
+  document.getElementById("gemini-limit").addEventListener("input", function () { geminiLimitEditing = true; });
+  document.getElementById("gemini-save-limit").addEventListener("click", function () {
+    var value = Number(document.getElementById("gemini-limit").value);
+    if (!Number.isInteger(value) || value < 1 || value > 10000000) {
+      setText("gemini-limit-notice", "Nhập số nguyên từ 1 đến 10.000.000."); return;
+    }
+    saveGeminiLimit(value);
+  });
+  document.getElementById("gemini-clear-limit").addEventListener("click", function () { saveGeminiLimit(null); });
+
+  document.getElementById("gemini-load-models").addEventListener("click", function () {
+    request("GET", "/bot-control/gemini/models").then(function (data) {
+      geminiModels = data.models;
+      if (geminiDirty) {
+        geminiSettings = { primaryModel: document.getElementById("gemini-primary").value,
+          fallbackModels: geminiSelectors.slice(1).map(function (id) { return document.getElementById(id).value; }),
+          autoFallback: document.getElementById("gemini-auto-fallback").checked };
+      }
+      renderGeminiSelectors();
+      setText("gemini-notice", "Đã tải danh sách từ Google. Hãy chọn model và lưu.");
+    }).catch(function (error) { setText("gemini-notice", error.message); });
+  });
+  geminiSelectors.concat(["gemini-auto-fallback"]).forEach(function (id) {
+    document.getElementById(id).addEventListener("change", function () { geminiDirty = true; });
+  });
+  document.getElementById("gemini-save").addEventListener("click", function () {
+    var settings = { primaryModel: document.getElementById("gemini-primary").value,
+      fallbackModels: geminiSelectors.slice(1).map(function (id) { return document.getElementById(id).value; }).filter(Boolean),
+      autoFallback: document.getElementById("gemini-auto-fallback").checked };
+    request("POST", "/bot-control/gemini", settings).then(function (data) {
+      geminiDirty = false; geminiSettings = data.settings; renderGeminiSelectors();
+      setText("gemini-notice", "Đã lưu cấu hình model.");
+      loadGemini();
+    }).catch(function (error) { setText("gemini-notice", error.message); });
+  });
 
   function request(method, url, payload) {
+    if (!adminKey) {
+      return Promise.reject(new Error("Cần nhập ADMIN_API_KEY để dùng bảng điều khiển."));
+    }
     return new Promise(function (resolve, reject) {
       var xhr = new XMLHttpRequest();
       xhr.open(method, url, true);
       xhr.setRequestHeader("Accept", "application/json");
+      xhr.setRequestHeader("x-admin-api-key", adminKey);
       if (payload) {
         xhr.setRequestHeader("Content-Type", "application/json");
       }
@@ -31,6 +170,14 @@
           return;
         }
         if (xhr.status < 200 || xhr.status >= 300) {
+          if (xhr.status === 401) {
+            adminKey = "";
+            setText("connection-label", "Khóa không hợp lệ");
+            var authError = new Error("ADMIN_API_KEY không đúng. Kiểm tra giá trị ADMIN_API_KEY trong .env và khởi động lại server nếu vừa thay đổi.");
+            authError.code = "ADMIN_UNAUTHORIZED";
+            reject(authError);
+            return;
+          }
           reject(new Error((data && data.error && data.error.message) || "Không thể cập nhật bot."));
           return;
         }
@@ -157,15 +304,27 @@
   }
 
   function loadOverview() {
+    if (!adminKey) {
+      setText("connection-label", "Cần nhập khóa điều khiển");
+      return Promise.resolve();
+    }
     return request("GET", "/bot-control/overview").then(function (overview) {
       renderOverview(overview);
+      loadGemini();
       return overview;
     }).catch(function (error) {
       document.getElementById("connection-dot").className = "status-dot is-error";
-      setText("connection-label", "Không kết nối được Agent API");
+      setText("connection-label", error.code === "ADMIN_UNAUTHORIZED" ? "Khóa không hợp lệ" : "Không kết nối được Agent API");
       setNotice(error.message, false);
     });
   }
+
+  document.getElementById("unlock-button").addEventListener("click", function () {
+    var input = document.getElementById("admin-key-input");
+    adminKey = input.value.trim();
+    input.value = "";
+    loadOverview();
+  });
 
   function setSaving(value) {
     state.saving = value;

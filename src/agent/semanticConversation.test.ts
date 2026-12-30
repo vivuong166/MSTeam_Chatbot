@@ -4,6 +4,8 @@ import { ChatService } from "./chatService";
 import type { ConversationContext } from "../repositories/conversationContextRepository";
 import type { GenerationOptions, GenerationResult } from "../services/geminiClient";
 import type { BotRuntimeSettings } from "../control/botControlService";
+import type { ChatMessage } from "../domain/chat";
+import { asksCoursesBlockedByAbsence, directionChoice } from "./conversationFollowUp";
 
 const settings: BotRuntimeSettings = { autoReply: true, testOnly: true, responseProfile: "standard",
   maxOutputTokens: 2048, dailyTokenLimitPerUser: 20000, dailyTokenLimitGlobal: 0 };
@@ -15,20 +17,20 @@ function interpretation(intent: string, overrides: Record<string, unknown> = {})
 
 function fixture(respond: (question: string) => string, allowModel = true) {
   const states = new Map<string, ConversationContext>();
-  const saved: Array<{ role: string; content: string }> = [];
-  const calls: Array<{ question: string; currentCourses: string[] }> = [];
+  const saved: ChatMessage[] = [];
+  const calls: Array<{ question: string; currentCourses: string[]; recentTurns: ChatMessage[] }> = [];
   const service = new ChatService({ useGeminiUnderstanding: true,
     contextStore: {
       async get(id) { const state = states.get(id); return state ? structuredClone(state) : undefined; },
       async save(id, state) { states.set(id, structuredClone(state)); }
     },
     lastCsvCourse: async () => undefined,
-    messageRepository: { async getRecent() { return []; }, async add(_id, role, content) { saved.push({ role, content }); } },
+    messageRepository: { async getRecent() { return saved.slice(-10); }, async add(_id, role, content) { saved.push({ role, content }); } },
     runtimeSettingsProvider: { async getRuntimeSettings() { return settings; } },
     tokenBudget: { async canGenerate() { return allowModel; } },
     geminiClient: { async generate(_history, message, options?: GenerationOptions): Promise<GenerationResult> {
       if (options?.purpose !== "understanding") throw new Error("Unexpected model call");
-      const payload = JSON.parse(message) as { question: string; currentCourses: string[] };
+      const payload = JSON.parse(message) as { question: string; currentCourses: string[]; recentTurns: ChatMessage[] };
       calls.push(payload);
       return { ok: true, reply: respond(payload.question), modelName: "fake-model",
         usage: { promptTokens: 12, completionTokens: 5, thinkingTokens: 3, totalTokens: 20 } };
@@ -61,6 +63,16 @@ test("understands paraphrases and course follow-ups while preserving the origina
   assert.match(followUp.reply, /tín chỉ học phí/);
   assert.deepEqual(calls.at(-1)?.currentCourses, ["IT4735"]);
   assert.equal(followUp.audit?.totalTokens, 20);
+});
+
+test("shares bounded recent turns for understanding and does not cross a context reset", async () => {
+  const { ask, calls } = fixture(() => interpretation("lookup", { fields: ["tuition_credits"], refersToCurrentCourse: true }));
+  await ask("/csv IT4060");
+  await ask("Còn tín chỉ học phí?");
+  assert.ok(calls[0].recentTurns.some(turn => turn.content.includes("IT4060")));
+  await ask("Xóa ngữ cảnh");
+  await ask("Còn tín chỉ học phí?");
+  assert.ok(calls[1].recentTurns.every(turn => !turn.content.includes("IT4060")));
 });
 
 test("asks scope for a saved program and understands a natural scope answer", async () => {
@@ -97,7 +109,7 @@ test("uses the deterministic path when a model response is invalid or the budget
   assert.equal(reverseFallback.understandingReason, "quota");
   assert.match(reverseFallback.reply, /IT4210/);
   const uncertain = await exhausted.ask("Môn nào dựa vào IT3030?");
-  assert.match(uncertain.reply, /điều kiện để học IT3030.*hay các học phần có IT3030/i);
+  assert.match(uncertain.reply, /điều kiện để học IT3030.*các học phần có IT3030.*cả hai/i);
   await exhausted.ask("Chọn chương trình Kỹ thuật Máy tính");
   const scope = await exhausted.ask("Học IT3030 rồi thì có thể học tiếp môn nào?");
   assert.match(scope.reply, /1\. Kỹ thuật Máy tính/);
@@ -125,4 +137,88 @@ test("uses a catalog-confirmed spaced code when understanding a question", async
   assert.equal(calls[0].question, "Những học phần nào cần IT3030?");
   assert.equal(answer.understandingMode, "gemini");
   assert.match(answer.reply, /IT4210/);
+});
+
+test("remembers an ambiguous direction and answers both when the user says cả hai", async () => {
+  const { ask, states, saved } = fixture(() => { throw new Error("Model unavailable"); }, false);
+  const first = await ask("IT1010 liên quan đến những môn nào?");
+  assert.match(first.reply, /điều kiện để học IT1010.*các học phần có IT1010.*cả hai/i);
+  assert.deepEqual(states.get("semantic-local")?.pending, { kind: "direction", code: "IT1010" });
+  const answer = await ask("cả hai");
+  assert.match(answer.reply, /Điều kiện để học IT1010:/);
+  assert.match(answer.reply, /Các học phần có IT1010 trong điều kiện:/);
+  assert.equal(states.get("semantic-local")?.pending, undefined);
+  assert.equal(saved.filter(item => item.role === "user").length, 2);
+  assert.equal(saved.filter(item => item.role === "assistant").length, 2);
+});
+
+test("resolves a natural short direction selection containing the same course code", async () => {
+  const { ask, states } = fixture(() => { throw new Error("Model unavailable"); }, false);
+  await ask("IT1010 liên quan đến những môn nào?");
+  const answer = await ask("học phần có IT1010");
+  assert.equal(answer.understandingMode, "rules");
+  assert.match(answer.reply, /Phạm vi môn đích/);
+  assert.match(answer.reply, /liên quan trực tiếp đến điều kiện|các học phần liên quan/i);
+  assert.doesNotMatch(answer.reply, /Học phần điều kiện: Chưa có thông tin trong CSV/);
+  assert.equal(states.get("semantic-local")?.pending, undefined);
+  assert.equal(directionChoice("học phần có IT3030", "IT1010"), undefined);
+  assert.equal(directionChoice("điều kiện của IT1010", "IT1010"), "forward");
+  assert.equal(directionChoice("nếu không học IT1010 thì sao", "IT1010"), undefined);
+});
+
+test("answers negative course hypotheticals without assuming an OR branch is required", async () => {
+  const { ask, states } = fixture(() => { throw new Error("Model unavailable"); }, false);
+  const answer = await ask("nếu không học IT1010 thì sẽ không học được môn nào");
+  assert.equal(answer.understandingMode, "rules");
+  assert.match(answer.reply, /không học IT1010 trước.*không đăng ký học song hành/);
+  assert.match(answer.reply, /Phạm vi môn đích: toàn bộ snapshot CSV/);
+  assert.doesNotMatch(answer.reply, /Bạn muốn xem điều kiện để học/);
+  assert.deepEqual(states.get("semantic-local")?.courses, ["IT1010"]);
+  assert.equal(asksCoursesBlockedByAbsence("Nếu chưa học IT1010 thì không học được môn nào?", ["IT1010"]), false);
+  assert.equal(asksCoursesBlockedByAbsence("Nếu không học IT1010 thì học được môn nào?", ["IT1010"]), false);
+  assert.equal(asksCoursesBlockedByAbsence("Nếu không đạt IT1010 thì không học được môn nào?", ["IT1010"]), false);
+});
+
+test("keeps a negative hypothetical while asking for the saved program scope", async () => {
+  const { ask, states } = fixture(() => { throw new Error("Model unavailable"); }, false);
+  await ask("Chọn chương trình Kỹ thuật Máy tính");
+  const question = await ask("nếu không học IT1010 thì sẽ không học được môn nào");
+  assert.match(question.reply, /phạm vi nào/i);
+  assert.equal(states.get("semantic-local")?.pending?.kind, "scope");
+  const answer = await ask("1");
+  assert.match(answer.reply, /không học IT1010 trước/);
+  assert.match(answer.reply, /Phạm vi môn đích: Kỹ thuật Máy tính/);
+  assert.equal(states.get("semantic-local")?.pending, undefined);
+});
+
+test("asks the previously confirmed scope before returning both directions", async () => {
+  const { ask, states } = fixture(() => { throw new Error("Model unavailable"); }, false);
+  await ask("Chọn chương trình Kỹ thuật Máy tính");
+  await ask("IT1010 liên quan đến những môn nào?");
+  const scope = await ask("cả hai");
+  assert.match(scope.reply, /phạm vi nào/i);
+  assert.match(scope.reply, /1\. Kỹ thuật Máy tính/);
+  assert.equal(states.get("semantic-local")?.pending?.kind, "scope");
+  const answer = await ask("1");
+  assert.match(answer.reply, /Điều kiện để học IT1010:/);
+  assert.match(answer.reply, /Các học phần có IT1010 trong điều kiện:/);
+  assert.match(answer.reply, /Phạm vi môn đích: Kỹ thuật Máy tính/);
+});
+
+test("saves the direction question when Gemini asks for clarification", async () => {
+  const { ask, states } = fixture(() => interpretation("clarify"));
+  const question = await ask("IT1010 có những môn nào?");
+  assert.equal(question.understandingMode, "gemini");
+  assert.match(question.reply, /cả hai/i);
+  assert.deepEqual(states.get("semantic-local")?.pending, { kind: "direction", code: "IT1010" });
+  assert.match((await ask("cả hai")).reply, /Điều kiện để học IT1010/);
+});
+
+test("asks direction for a generic relationship even if a model could guess one", async () => {
+  const { ask, calls } = fixture(() => interpretation("reverse"));
+  const question = await ask("IT1010 liên quan đến những môn nào?");
+  assert.equal(question.understandingMode, "rules");
+  assert.equal(calls.length, 0);
+  assert.match(question.reply, /cả hai/i);
+  assert.match((await ask("cả hai")).reply, /Điều kiện để học IT1010/);
 });

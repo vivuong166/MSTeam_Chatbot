@@ -18,7 +18,7 @@ Theo thiết lập bạn đã xác nhận, Enter gửi tin và Shift+Enter xuố
 
 Khi chạy `npm run bot`, Selenium mở Teams ở tab đầu và `CONTROL_PANEL_URL` ở tab kế bên, rồi tự chuyển lại tab Teams để bot tiếp tục hoạt động. Bạn có thể chuyển tab Control Panel bất cứ lúc nào để dừng/bật bot.
 
-Local mặc định dùng `http://localhost:3000/sidebar/`. Trang và endpoint điều khiển chỉ nhận kết nối loopback trong triển khai hiện tại.
+Local mặc định dùng `http://localhost:3000/sidebar/`. Trang và endpoint điều khiển chỉ nhận kết nối loopback trong triển khai hiện tại. Mọi yêu cầu `/bot-control/*` còn cần `ADMIN_API_KEY`; bạn nhập key vào trang khi sử dụng, trang chỉ giữ trong bộ nhớ tab.
 
 ## Chạy và sử dụng
 
@@ -35,6 +35,7 @@ Local mặc định dùng `http://localhost:3000/sidebar/`. Trang và endpoint �
    ```env
    TEAMS_AUTO_REPLY=true
    BOT_INSTANCE_ID=teams-local
+   ADMIN_API_KEY=replace_with_long_random_value
    ```
 
    Dùng `false` nếu muốn bot luôn khởi động ở trạng thái dừng. `BOT_INSTANCE_ID` tách trạng thái khi chạy nhiều bot/VM.
@@ -46,7 +47,7 @@ Local mặc định dùng `http://localhost:3000/sidebar/`. Trang và endpoint �
    npm run bot
    ```
 
-4. Chỉ một cửa sổ Chrome mở ra với hai tab: Teams và Control Panel. Chuyển sang tab Control Panel và chọn **Dừng bot trả lời**.
+4. Chỉ một cửa sổ Chrome mở ra với hai tab: Teams và Control Panel. Chuyển sang tab Control Panel, nhập `ADMIN_API_KEY` khi được hỏi rồi chọn **Dừng bot trả lời**. Selenium local đọc cùng key từ môi trường.
 5. Sidebar chuyển sang trạng thái manual; người thật có thể trả lời trong Teams.
 6. Chọn **Bật bot trả lời** khi muốn trao quyền lại cho bot.
 
@@ -71,8 +72,8 @@ Local mặc định dùng `http://localhost:3000/sidebar/`. Trang và endpoint �
 
 ## Giới hạn triển khai
 
-Không thể dùng hướng dẫn trỏ trực tiếp control panel sang một máy khác với giới hạn loopback hiện tại. Cần thiết kế xác thực và cấu hình triển khai phù hợp ở Phase 6 trước khi mở rộng truy cập. State được lưu theo `BOT_INSTANCE_ID` trong PostgreSQL khi kết nối và migration sẵn sàng; nếu lưu trữ không khả dụng, service có thể dùng memory.
+Không thể dùng hướng dẫn trỏ trực tiếp control panel sang một máy khác với giới hạn loopback hiện tại. Admin key local chưa phải cơ chế phân vai hoặc xác thực Teams để mở rộng truy cập. State được lưu theo `BOT_INSTANCE_ID` trong PostgreSQL khi kết nối và migration sẵn sàng; nếu lưu trữ không khả dụng, service có thể dùng memory.
 
 ## Lưu ý vận hành
 
-- Trang điều khiển, endpoint control và `/ai/reply` chỉ nhận loopback nhưng không xác thực người dùng local. Không coi reverse proxy là bằng chứng đã bảo vệ truy cập; cần đường Teams xác thực và kiểm soát truy cập trước khi mở rộng sử dụng.
+- Trang điều khiển và `/ai/reply` chỉ nhận loopback; endpoint control yêu cầu admin key, còn `/ai/reply` không xác thực người dùng local. Không coi reverse proxy là bằng chứng đã bảo vệ truy cập; cần đường Teams xác thực trước khi mở rộng sử dụng.

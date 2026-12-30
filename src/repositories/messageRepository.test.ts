@@ -12,6 +12,7 @@ test("reads and writes messages by server-provided conversation ID", async () =>
   assert.match(calls[0].sql, /conversation_id/);
   assert.deepEqual(calls[0].values, ["conversation:conversation-a", "conversation-a", "user", "example"]);
   assert.match(calls[1].sql, /WHERE conversation_id = \$1/);
+  assert.match(calls[1].sql, /ORDER BY created_at DESC, id DESC/);
   assert.deepEqual(calls[1].values, ["conversation-a", 10]);
   assert.doesNotMatch(calls[1].sql, /WHERE user_id/);
 });

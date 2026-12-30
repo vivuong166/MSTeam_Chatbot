@@ -29,7 +29,7 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, next) => {
   const code = appError?.code ?? (malformedJson ? "INVALID_JSON" : "INTERNAL_ERROR");
   const message = appError?.message ?? (malformedJson ? "Body JSON không hợp lệ" : "Lỗi nội bộ máy chủ");
 
-  logger.error(`AI reply failed requestId=${requestId} code=${code}`, error);
+  logger.error(`AI reply failed requestId=${requestId} code=${code}`);
 
   const body: ApiErrorResponse = {
     error: { code, message },

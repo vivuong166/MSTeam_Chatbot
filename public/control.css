@@ -85,6 +85,25 @@ input:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px 
 .metric-card { min-height: 130px; padding: 15px; border-radius: 14px; }
 .metric-card span, .metric-card small { display: block; color: var(--muted); font-size: 11px; line-height: 1.4; }
 .metric-card strong { display: block; margin: 13px 0 4px; color: var(--text); font-size: clamp(21px, 3vw, 28px); letter-spacing: -.04em; overflow-wrap: anywhere; }
+.gemini-stats { display: grid; gap: 10px; margin: 16px 0; }
+.gemini-activity { padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-strong); margin-top: 14px; }
+.gemini-activity p { margin: 0 0 7px; overflow-wrap: anywhere; font-size: 11px; color: var(--muted); line-height: 1.5; }
+.gemini-activity p:first-child { color: var(--text); font-weight: 700; font-size: 12px; }
+.gemini-activity p:last-child { margin-bottom: 0; }
+.gemini-model-active { margin: 9px 0 0; color: var(--success); font-size: 11px; font-weight: 650; }
+.gemini-model-card { min-width: 0; padding: 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); }
+.gemini-model-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.gemini-model-name { min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.gemini-model-role { flex-shrink: 0; padding: 4px 8px; border-radius: 999px; color: var(--primary); background: color-mix(in srgb, var(--primary) 12%, var(--surface)); font-size: 10px; font-weight: 700; }
+.gemini-model-total { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px; margin-top: 13px; }
+.gemini-model-count { font-size: 26px; line-height: 1; letter-spacing: -.04em; }
+.gemini-model-limit { color: var(--muted); font-size: 13px; font-weight: 600; }
+.gemini-model-caption, .gemini-model-last { margin: 6px 0 0; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.gemini-model-metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 13px; padding-top: 12px; border-top: 1px solid var(--line); }
+.gemini-model-metric span, .gemini-model-metric strong { display: block; overflow-wrap: anywhere; }
+.gemini-model-metric span { color: var(--muted); font-size: 10px; }
+.gemini-model-metric strong { margin-top: 4px; font-size: 13px; }
+.gemini-model-last { margin-top: 12px; }
 .safety-note { background: linear-gradient(145deg, color-mix(in srgb, var(--primary) 11%, var(--surface)), var(--surface)); }
 .safety-note p:last-child { margin: 11px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 

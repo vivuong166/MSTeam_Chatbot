@@ -1,10 +1,60 @@
 import { parseCatalogQuestion } from "../services/csvCatalog";
 import { normalizeProgramText } from "../services/programCatalog";
 import type { IntentRoute } from "./intentRouter";
+import type { ChatMessage } from "../domain/chat";
+import { containsObviousSecret } from "../utils/sensitiveInput";
+
+export function isContextReset(text: string): boolean {
+  const normalized = normalizeProgramText(text);
+  return /^(?:xoa|quen|lam moi) (?:ngu canh|hoi thoai|phien)(?: hien tai)?$|^(?:bat dau|tao) (?:hoi thoai|phien) moi$/.test(normalized);
+}
+
+/** Share a small recent context, never crossing an explicit reset or sending obvious credentials. */
+export function recentTurnsForUnderstanding(history: ChatMessage[]): ChatMessage[] {
+  let reset = -1;
+  history.forEach((message, index) => { if (message.role === "user" && isContextReset(message.content)) reset = index; });
+  return history.slice(reset + 1).slice(-8).filter(message => {
+    if ((message.role !== "user" && message.role !== "assistant") || typeof message.content !== "string" || message.content.length > 600) return false;
+    return !containsObviousSecret(message.content);
+  }).map(message => ({ role: message.role, content: message.content }));
+}
+
+/** Planner needs recent answers too; truncate them instead of discarding a long answer entirely. */
+export function recentTurnsForPlanner(history: ChatMessage[]): ChatMessage[] {
+  let reset = -1;
+  history.forEach((message, index) => { if (message.role === "user" && isContextReset(message.content)) reset = index; });
+  return history.slice(reset + 1).slice(-10).filter(message =>
+    (message.role === "user" || message.role === "assistant") &&
+    typeof message.content === "string" && !containsObviousSecret(message.content))
+    .map(message => ({ role: message.role, content: message.content.slice(0, 1200) }));
+}
 
 export function bareCourseSelection(text: string): string | undefined {
   const match = text.trim().match(/^(?:(?:môn|mon|học phần|hoc phan)\s+)?(\d*[a-z]{2,10}\d{3,6}[a-z]?)\s*[?.!]*$/i);
   return match?.[1].toUpperCase();
+}
+
+/** Interpret a short answer only in the context of an outstanding direction question. */
+export function directionChoice(text: string, code: string): "both" | "forward" | "reverse" | undefined {
+  const n = normalizeProgramText(text);
+  if (/^(?:3|ca hai|ca 2|hai|ca hai huong|cau hai|tat ca)$/.test(n)) return "both";
+  if (/^(?:1|dieu kien|dieu kien de hoc|mon truoc|hoc truoc)$/.test(n)) return "forward";
+  if (/^(?:2|mon sau|cac mon sau|mon can|mon lien quan)$/.test(n)) return "reverse";
+  const c = code.toLowerCase();
+  if (new RegExp(`^(?:cac |nhung )?(?:mon|hoc phan)(?: hoc)? (?:co|can|yeu cau) ${c}(?: trong dieu kien)?$`).test(n)) return "reverse";
+  if (new RegExp(`^(?:dieu kien (?:de hoc |cua )|hoc truoc )${c}$`).test(n)) return "forward";
+  return undefined;
+}
+
+/** Recognize a specific negative hypothetical without treating “chưa học” as absence. */
+export function asksCoursesBlockedByAbsence(text: string, codes: string[]): boolean {
+  if (codes.length !== 1) return false;
+  const n = normalizeProgramText(text);
+  const parts = n.split(new RegExp(`\\b${codes[0].toLowerCase()}\\b`));
+  return parts.length === 2 && /\b(?:neu|gia su|truong hop)\b/.test(parts[0]) &&
+    /\bkhong (?:the )?(?:hoc|dang ky)\b/.test(parts[0]) &&
+    /\bkhong (?:the )?(?:hoc|dang ky)(?: duoc)?\b/.test(parts[1]) &&
+    /\b(?:mon nao|hoc phan nao|mon gi|hoc phan gi)\b/.test(parts[1]);
 }
 
 export function asksAboutCurrentCourse(text: string, route: IntentRoute): boolean {

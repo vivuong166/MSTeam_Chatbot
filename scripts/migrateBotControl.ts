@@ -5,7 +5,9 @@ import { pool } from "../src/db/pool";
 async function main(): Promise<void> {
   const migrations = [
     "001_bot_control_state.sql",
-    "003_bot_runtime_settings.sql"
+    "003_bot_runtime_settings.sql",
+    "008_gemini_control.sql",
+    "009_gemini_display_limits.sql"
   ];
 
   for (const migration of migrations) {

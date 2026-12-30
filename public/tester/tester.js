@@ -85,11 +85,13 @@
       unavailable: "Gemini hoặc kết nối chưa sẵn sàng", truncated: "kết quả Gemini bị cắt" };
     var understanding = data.understandingMode === "gemini" ? "Gemini" :
       data.understandingMode === "rules" ? "Quy tắc (không gọi Gemini)" :
-      data.understandingMode === "fallback" ? "Quy tắc dự phòng (" + (reasons[data.understandingReason] || "Gemini chưa dùng được") + ")" : "—";
+      data.understandingMode === "fallback" ? "Gemini chưa xử lý được (" + (reasons[data.understandingReason] || "cần thử lại") + ")" : "—";
     var values = [
       ["Intent", data.intent || "—"],
       ["Tool", data.toolUsed || "—"],
       ["Hiểu câu hỏi", understanding],
+      ["Diễn đạt", data.answerMode === "gemini" ? "Gemini từ dữ liệu đã kiểm tra" :
+        data.answerMode === "verified_fallback" ? "Bản dữ kiện đã kiểm tra" : "—"],
       ["Latency", latencyMs + " ms"],
       ["Request ID", data.requestId || "—"]
     ];

@@ -36,6 +36,7 @@ export type AgentReply = {
   toolUsed: AgentTool;
   courseLinks?: string[];
   understandingMode?: "gemini" | "rules" | "fallback";
+  answerMode?: "gemini" | "verified_fallback";
   understandingReason?: "quota" | "gemini_rate_limit" | "timeout" | "invalid" | "unavailable" | "truncated";
   audit?: AgentAudit;
 };

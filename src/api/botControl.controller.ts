@@ -13,6 +13,7 @@ import { AppError } from "../utils/appError";
 import { logger } from "../utils/logger";
 import { localConversationKey } from "../identity/localIdentity";
 import { conversationRepository } from "../repositories/conversationRepository";
+import { containsObviousSecret } from "../utils/sensitiveInput";
 
 const MAX_TEXT_LENGTH = 4_000;
 const MAX_IDENTIFIER_LENGTH = 512;
@@ -214,10 +215,12 @@ export async function recordManualTranscript(
 ): Promise<void> {
   try {
     const userKey = requireText(req.body?.userKey, "userKey", MAX_IDENTIFIER_LENGTH);
-    if (/^(?:unknown|teams:unknown|manual_operator)$/i.test(userKey) || /^teams-display:/i.test(userKey)) {
-      throw new AppError(400, "INVALID_REQUEST", "Không thể dùng tên hiển thị hoặc mã người gửi không rõ để lưu transcript");
+    if (/^(?:unknown|teams:unknown|manual_operator)$/i.test(userKey) ||
+        /^teams-display:/i.test(userKey) && (!/\p{L}/u.test(userKey.slice(14)) || !/\p{N}/u.test(userKey.slice(14)) || /[\u0000-\u001f\u007f]/.test(userKey))) {
+      throw new AppError(400, "INVALID_REQUEST", "Không thể dùng mã người gửi không rõ để lưu transcript");
     }
     const text = requireText(req.body?.text, "text", MAX_TEXT_LENGTH);
+    if (containsObviousSecret(text)) throw new AppError(400, "SENSITIVE_INPUT", "Đừng ghi mật khẩu, OTP hoặc khóa truy cập vào transcript.");
     const role = req.body?.role;
 
     if (role !== "user" && role !== "assistant") {

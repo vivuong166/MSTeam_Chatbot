@@ -20,6 +20,12 @@
         </div>
       </header>
 
+      <section class="status-card" aria-label="Mở khóa điều khiển local">
+        <label for="admin-key-input">ADMIN_API_KEY</label>
+        <input id="admin-key-input" type="password" autocomplete="off" placeholder="Nhập khóa local">
+        <button id="unlock-button" class="button button-primary" type="button">Mở bảng điều khiển</button>
+      </section>
+
       <section class="status-card" aria-labelledby="mode-heading">
         <div>
           <p class="card-kicker">TRẠNG THÁI HIỆN TẠI</p>
@@ -120,6 +126,31 @@
         </form>
 
         <aside class="dashboard" aria-label="Quan sát vận hành">
+          <section class="panel">
+            <div class="panel-heading"><div><p class="card-kicker">MODEL GEMINI</p><h2>Model và lượt gọi</h2></div></div>
+            <p class="field-hint">Lượt gọi do bot ghi nhận hôm nay (giờ Việt Nam), không phải hạn mức còn lại của Google. Một câu hỏi có thể gọi nhiều lần.</p>
+            <p><a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">Xem hạn mức chính thức trên Google AI Studio</a></p>
+            <div class="gemini-activity" aria-live="polite">
+              <p id="gemini-current">Đang tải trạng thái model…</p>
+              <p id="gemini-last-call">Chưa có thông tin lượt gọi gần nhất.</p>
+              <p id="gemini-last-success">Chưa có thông tin model xử lý thành công.</p>
+            </div>
+            <div id="gemini-stats" class="gemini-stats" aria-live="polite">Chưa tải thống kê.</div>
+            <label>Model cần đặt mốc theo dõi <select id="gemini-limit-model"></select></label>
+            <label>Mốc lượt gọi/ngày do admin nhập <input id="gemini-limit" type="number" min="1" max="10000000" placeholder="Ví dụ: 20"></label>
+            <p><button type="button" id="gemini-save-limit">Lưu mốc</button> <button type="button" id="gemini-clear-limit">Xóa mốc</button></p>
+            <p class="field-hint">Số trước dấu / là mọi lượt gọi bot ghi nhận, kể cả lỗi; số sau là mốc admin nhập, không tự đồng bộ Google và không giới hạn bot. Số còn lại thực tế có thể khác do lượt gọi bên ngoài, thời điểm làm mới và cách Google tính hạn mức.</p>
+            <p id="gemini-limit-notice" class="notice" aria-live="polite"></p>
+            <button type="button" id="gemini-load-models">Tải danh sách model từ Google</button>
+            <p class="field-hint">Google cho biết model hỗ trợ sinh nội dung; cần kiểm thử riêng khả năng trả JSON và chất lượng tư vấn. Model có thể phát sinh phí nếu dự án bật thanh toán.</p>
+            <label>Model chính <select id="gemini-primary"></select></label>
+            <label>Model dự phòng 1 <select id="gemini-fallback-1"></select></label>
+            <label>Model dự phòng 2 <select id="gemini-fallback-2"></select></label>
+            <label>Model dự phòng 3 <select id="gemini-fallback-3"></select></label>
+            <label><input type="checkbox" id="gemini-auto-fallback"> Tự chuyển khi Google trả lỗi 429</label>
+            <p><button type="button" id="gemini-save">Lưu cấu hình model</button></p>
+            <p id="gemini-notice" class="notice" aria-live="polite"></p>
+          </section>
           <section class="panel health-panel">
             <div class="panel-heading">
               <div>

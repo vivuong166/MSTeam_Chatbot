@@ -9,6 +9,8 @@ import type {
 import { aiReplyService, type PreparedAiReplyRequest } from "../services/aiReplyService";
 import { AppError } from "../utils/appError";
 import { logger } from "../utils/logger";
+import { replyAdmission } from "../middleware/replyAdmission";
+import { containsObviousSecret } from "../utils/sensitiveInput";
 
 const MAX_TEXT_LENGTH = 4_000;
 const MAX_IDENTIFIER_LENGTH = 512;
@@ -58,8 +60,9 @@ function parseRequest(body: RequestBody | undefined): PreparedAiReplyRequest {
       ? `anonymous:${randomUUID()}`
       : requireText(rawUserKey, "userKey", MAX_IDENTIFIER_LENGTH)
     : requireText(rawUserKey, "userKey", MAX_IDENTIFIER_LENGTH);
-  if (source === "teams" && (/^(?:unknown|teams:unknown|manual_operator)$/i.test(userKey) || /^teams-display:/i.test(userKey))) {
-    throw new AppError(400, "INVALID_REQUEST", "Không thể dùng tên hiển thị hoặc mã người gửi không rõ để lưu hội thoại");
+  if (source === "teams" && (/^(?:unknown|teams:unknown|manual_operator)$/i.test(userKey) ||
+      /^teams-display:/i.test(userKey) && (!/\p{L}/u.test(userKey.slice(14)) || !/\p{N}/u.test(userKey.slice(14)) || /[\u0000-\u001f\u007f]/.test(userKey)))) {
+    throw new AppError(400, "INVALID_REQUEST", "Không thể dùng mã người gửi không rõ để lưu hội thoại");
   }
 
   return {
@@ -85,18 +88,22 @@ export async function handleAiReply(
 
   try {
     const input = parseRequest(req.body);
+    if (containsObviousSecret(input.text)) throw new AppError(400, "SENSITIVE_INPUT", "Đừng gửi mật khẩu, OTP hoặc khóa truy cập vào bot.");
+    const release = replyAdmission.enter(`${input.source}:${input.userKey}`);
     logger.info(
-      `AI reply received requestId=${requestId} source=${input.source} ` +
-        `hasMessageId=${Boolean(input.messageId)} textLength=${input.text.length}`
+      `Đã nhận tin cần xử lý: mã=${requestId}, nguồn=${input.source}, ` +
+        `có mã tin=${Boolean(input.messageId)}, số ký tự=${input.text.length}`
     );
 
-    const processed = await aiReplyService.reply(input);
+    let processed;
+    try { processed = await aiReplyService.reply(input); }
+    finally { release(); }
     res.locals.requestId = processed.requestId;
 
     logger.info(
-      `AI reply completed requestId=${processed.requestId} intent=${processed.agentReply.intent} ` +
-        `toolUsed=${processed.agentReply.toolUsed} deduplicated=${processed.deduplicated} ` +
-        `latencyMs=${Date.now() - startedAt}`
+      `Đã xử lý tin: mã=${processed.requestId}, ý định=${processed.agentReply.intent}, ` +
+        `công cụ=${processed.agentReply.toolUsed}, trùng tin=${processed.deduplicated}, ` +
+        `thời gian=${Date.now() - startedAt}ms`
     );
     const { audit: _audit, ...publicReply } = processed.agentReply;
     res.status(200).json({

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { normalizeSpacedCourseCodes, parseSemanticInterpretation, semanticQuestion } from "./semanticUnderstanding";
 import { intentRouter } from "./intentRouter";
+import { recentTurnsForUnderstanding } from "./conversationFollowUp";
 
 function plan(overrides: Record<string, unknown> = {}): string {
   return JSON.stringify({ intent: "reverse", fields: [], courseName: null, refersToCurrentCourse: false,
@@ -65,6 +66,18 @@ test("normalizes a spaced course code only when the CSV has one unambiguous matc
   assert.equal(normalizeSpacedCourseCodes("Điều kiện IT 3030?", ["IT3030"]), "Điều kiện IT3030?");
   assert.equal(normalizeSpacedCourseCodes("Điều kiện IT 3030?", ["IT3030", "IT3030?"]), "Điều kiện IT 3030?");
   assert.equal(normalizeSpacedCourseCodes("Điều kiện IT 9999?", ["IT3030"]), "Điều kiện IT 9999?");
+});
+
+test("limits recent turns and omits obvious credentials and oversized messages", () => {
+  const turns = recentTurnsForUnderstanding([
+    { role: "user", content: "Câu hỏi trước" },
+    { role: "user", content: "Xóa ngữ cảnh" },
+    { role: "user", content: "password example" },
+    { role: "assistant", content: "x".repeat(601) },
+    { role: "user", content: "IT4060 bao nhiêu tín chỉ?" },
+    { role: "assistant", content: "IT4060 có 2 tín chỉ học tập." }
+  ]);
+  assert.deepEqual(turns.map(turn => turn.content), ["IT4060 bao nhiêu tín chỉ?", "IT4060 có 2 tín chỉ học tập."]);
 });
 
 test("preserves an explicitly mentioned program alias even without the word program", () => {

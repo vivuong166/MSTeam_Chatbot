@@ -159,7 +159,7 @@ export class InteractionRepository {
         agentReply.toolUsed,
         JSON.stringify(agentReply.courseLinks || []),
         latencyMs,
-        asJson(audit?.finalPrompt),
+        null,
         asJson(audit?.toolRequest),
         asJson(audit?.toolResponseSummary),
         audit?.modelName || null,

@@ -6,6 +6,7 @@ import test from "node:test";
 import { app } from "./app";
 import { conditionTreeSvgStore, treeImageStore } from "./services/treeImageStore";
 import { aiReplyService, type PreparedAiReplyRequest } from "./services/aiReplyService";
+import { env } from "./config/env";
 
 test("serves the local test console and its client script on loopback", async (context) => {
   const server = app.listen(0, "127.0.0.1");
@@ -19,7 +20,11 @@ test("serves the local test console and its client script on loopback", async (c
   const page = await fetch(`${origin}/tester/`);
   const script = await fetch(`${origin}/tester/tester.js`);
   const controlPanel = await fetch(`${origin}/sidebar/`);
-  const controlStatus = await fetch(`${origin}/bot-control/status`);
+  const unauthorizedStatus = await fetch(`${origin}/bot-control/status`);
+  const unauthorizedAdmin = await fetch(`${origin}/admin/kpi`);
+  const controlStatus = await fetch(`${origin}/bot-control/status`, {
+    headers: env.admin.apiKey ? { "x-admin-api-key": env.admin.apiKey } : {}
+  });
 
   assert.equal(page.status, 200);
   assert.match(await page.text(), /Local Test Console/);
@@ -27,8 +32,10 @@ test("serves the local test console and its client script on loopback", async (c
   assert.match(await script.text(), /\/ai\/reply/);
   assert.equal(controlPanel.status, 200);
   assert.match(await controlPanel.text(), /Teams Bot Control Center/);
-  assert.equal(controlStatus.status, 200);
-  assert.equal(typeof (await controlStatus.json() as { testOnly?: unknown }).testOnly, "boolean");
+  assert.equal(unauthorizedStatus.status, env.admin.apiKey ? 401 : 503);
+  assert.equal(unauthorizedAdmin.status, env.admin.apiKey ? 401 : 503);
+  assert.equal(controlStatus.status, env.admin.apiKey ? 200 : 503);
+  if (env.admin.apiKey) assert.equal(typeof (await controlStatus.json() as { testOnly?: unknown }).testOnly, "boolean");
 });
 
 test("serves a temporary group tree as a PNG", async (context) => {
@@ -99,9 +106,14 @@ test("restricts local reply requests and never treats a claimed Teams source as 
   assert.equal((await post({ origin: "https://outside.example" })).status, 404);
   assert.equal((await post({ "x-forwarded-for": "203.0.113.1" })).status, 404);
   assert.equal((await post({}, JSON.stringify({ source: "teams", userKey: "teams:unknown", text: "hi" }))).status, 400);
-  assert.equal(calls.length, 0);
-  assert.equal((await post({})).status, 200);
+  assert.equal((await post({}, JSON.stringify({ source: "teams", userKey: "teams-display:Tên không mã", text: "hi" }))).status, 400);
+  assert.equal((await post({}, JSON.stringify({ source: "teams", userKey: "teams-display:Nguyễn Văn A 20235663", text: "hi" }))).status, 200);
+  const sensitive = await post({}, JSON.stringify({ source: "api", userKey: "test", text: "Mật khẩu của tôi là abc123" }));
+  assert.equal(sensitive.status, 400);
+  assert.equal((await sensitive.json() as { error: { code: string } }).error.code, "SENSITIVE_INPUT");
   assert.equal(calls.length, 1);
+  assert.equal((await post({})).status, 200);
+  assert.equal(calls.length, 2);
   assert.equal(calls[0].identityType, "anonymous");
   assert.equal(Object.prototype.hasOwnProperty.call(calls[0], "conversationId"), false);
 });

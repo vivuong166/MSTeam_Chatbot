@@ -1,7 +1,7 @@
 # Kế hoạch hoàn thiện chatbot học phần — Version 2
 
 - Ngày lập: 06/12/2026.
-- Trạng thái: **Phase 3 đang chờ nghiệm thu thủ công; Phase 4 chưa hoàn thành xác thực Teams; Phase 5 đã triển khai trong môi trường local và đang chờ nghiệm thu thủ công; Phase 6–8 chưa triển khai.** Xem [kiểm thử Phase 5](PHASE_5_TESTING.md) và [giới hạn Phase 4](PHASE_4_TESTING.md).
+- Trạng thái: **Phase 3 đang chờ nghiệm thu thủ công; Phase 4 chưa hoàn thành xác thực Teams; Phase 5 đã triển khai local và đang chờ nghiệm thu thủ công; Phase 6 đã có giới hạn local và xóa dữ liệu 30 ngày nhưng chưa hoàn thành quota đa tiến trình; Phase 7 có bảo vệ Selenium local nhưng chưa nghiệm thu Teams thật; Phase 8 đã chấm 43 ca local (29 đạt, 14 không đạt), còn 2 ca Teams bị chặn.** Xem [kiểm thử Phase 8](PHASE_8_TESTING.md), [Phase 7](PHASE_7_TESTING.md), [Phase 6](PHASE_6_TESTING.md), [Phase 5](PHASE_5_TESTING.md) và [giới hạn Phase 4](PHASE_4_TESTING.md).
 - Cập nhật ngày 06/12/2026: bổ sung phân tích 8 workbook trong `excel/` và kế hoạch sử dụng theo phase.
 - Các lượt lập kế hoạch ban đầu chỉ sửa tài liệu; mã Phase 1–3, phần độc lập của Phase 4 và ngữ cảnh local Phase 5 đã được triển khai và đang kiểm chứng.
 - Căn cứ: rà soát bản làm việc hiện tại và yêu cầu người dùng đã xác nhận trong cuộc trao đổi.
@@ -310,6 +310,8 @@ Phase 1–3 kiểm chứng trong môi trường local với người dùng tổn
 
 ## 9. Phase 6 — Bảo mật dữ liệu và kiểm soát tài nguyên
 
+Tiến độ: đã giới hạn lượt gọi `/ai/reply` trong một tiến trình, yêu cầu admin key cho đường điều khiển local, từ chối một số chuỗi bí mật rõ ràng trước khi lưu, ngừng ghi `final_prompt` thô cho lượt mới, giảm nội dung log lỗi và áp dụng chính sách xóa 30 ngày cho dữ liệu `local-v1`. Chi tiết và giới hạn tại [PHASE_6_TESTING.md](PHASE_6_TESTING.md). Các mục bên dưới vẫn mở cho tới khi kiểm thử và nghiệm thu đầy đủ; đặc biệt còn thiếu xác thực danh tính, phân vai độc lập, quota đa tiến trình và bằng chứng vòng đời backup 7 ngày.
+
 **Mục tiêu:** giới hạn truy cập, chi phí và dữ liệu lưu/truyền trước khi mở rộng sử dụng.
 
 ### Công việc
@@ -415,8 +417,8 @@ Chỉ cập nhật trạng thái bằng kết quả thực tế khi triển khai
 | 3 — Quan hệ điều kiện | Đã triển khai; đang chờ nghiệm thu thủ công | Tra hai chiều trực tiếp/nhiều tầng, lọc chương trình/module, dựng cây SVG từ CSV; xem [Phase 3](PHASE_3_TESTING.md) | Quy ước dựa trên xác nhận người dùng; chưa xác minh nguồn chính thức độc lập và dữ liệu cây ToolHub cũ; dữ liệu CSV có ô trống/lỗi |
 | 4 — Danh tính | Đang triển khai; chưa hoàn thành xác thực Teams | Cô lập dữ liệu test local, migration và PostgreSQL tạm; xem [Phase 4](PHASE_4_TESTING.md) | Selenium không xác thực người gửi/chat; thiếu quyền tenant và kiểm thử Teams SDK thật |
 | 5 — Hội thoại | Đã triển khai local; đang chờ nghiệm thu thủ công | Ngữ cảnh môn/cây/điều kiện, chọn chương trình/module, hỏi lại phạm vi, test hai hội thoại; xem [Phase 5](PHASE_5_TESTING.md) | Phụ thuộc Phase 4 để dùng với sinh viên thật; chưa kiểm chứng gửi nhiều dòng trên Teams hoặc đa instance |
-| 6 — Bảo mật/tài nguyên | Chưa bắt đầu | Chưa có | Chưa triển khai |
-| 7 — Giao tin Teams | Chưa bắt đầu | Chưa có | Cần kiểm thử đúng chat và nhiều tài khoản |
-| 8 — Nghiệm thu/bàn giao | Chưa bắt đầu | Chưa có | Phụ thuộc các phase trước |
+| 6 — Bảo mật/tài nguyên | Đã triển khai một phần | Giới hạn local, admin key, giảm prompt thô, xóa `local-v1` sau 30 ngày và xóa riêng một hội thoại; xem [Phase 6](PHASE_6_TESTING.md) | Còn thiếu xác thực Teams, phân vai độc lập, quota đa tiến trình, kiểm thử tải và backup 7 ngày thực tế |
+| 7 — Giao tin Teams | Đã triển khai bảo vệ local; chưa nghiệm thu | Đọc tin hiển thị theo thứ tự, kiểm tra chat gốc trước gửi; hai chat thử có bốn mã băm ID tin khác nhau; xem [Phase 7](PHASE_7_TESTING.md) | Chưa xác minh selector nội dung/người gửi trên Teams thật, DOM không lộ chat ID, thiếu xác thực danh tính, giao tin bền vững và hai tài khoản nghiệm thu |
+| 8 — Nghiệm thu/bàn giao | 43 ca cốt lõi local và 47 lượt smoke mở rộng đã chấm; chưa nghiệm thu V2 | Cốt lõi: 29 đạt, 14 không đạt, 2 ca Teams bị chặn. Smoke theo test plan: 8 đạt, 39 không đạt; 35 mốc CSV/Excel khớp; xem [Phase 8](PHASE_8_TESTING.md) | Cần sửa và chạy lại lỗi; 166 lượt của full test chưa chạy; thiếu nghiệm thu Teams do Phase 4/7 |
 
-Phase 1–3 và Phase 5 cần nghiệm thu thủ công. Phase 4 chưa đạt yêu cầu xác thực Teams; Phase 6 trở đi chưa bắt đầu.
+Phase 1–3 và Phase 5 cần nghiệm thu thủ công. Phase 4 chưa đạt yêu cầu xác thực Teams; Phase 6–7 đã có phần local nhưng chưa đạt nghiệm thu đầy đủ. Phase 8 còn cần khắc phục 14 ca local không đạt, chạy bộ mở rộng và kiểm chứng Teams để kết luận V2.

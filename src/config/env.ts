@@ -46,6 +46,7 @@ export const env = {
   },
   gemini: {
     apiKey: process.env.GEMINI_API_KEY,
+    timeoutMs: readPositiveInteger(process.env.GEMINI_TIMEOUT_MS, 30_000),
     model: process.env.GEMINI_MODEL || "gemini-3.5-flash"
   },
   agent: {
@@ -64,10 +65,12 @@ export const env = {
   agentApi: {
     baseUrl: agentApiBaseUrl,
     publicBaseUrl: agentPublicBaseUrl,
-    timeoutMs: readPositiveInteger(process.env.AGENT_API_TIMEOUT_MS, 30_000)
+    timeoutMs: Math.max(readPositiveInteger(process.env.AGENT_API_TIMEOUT_MS, 90_000),
+      readPositiveInteger(process.env.GEMINI_TIMEOUT_MS, 30_000) * 2 + 30_000)
   },
   teams: {
     autoReply: process.env.TEAMS_AUTO_REPLY !== "false",
+    anchorTargetSendEnabled: readBoolean(process.env.TEAMS_ANCHOR_TARGET_SEND_ENABLED, false),
     windowWidth: readPositiveInteger(process.env.TEAMS_WINDOW_WIDTH, 960),
     windowHeight: readPositiveInteger(process.env.TEAMS_WINDOW_HEIGHT, 900)
   },

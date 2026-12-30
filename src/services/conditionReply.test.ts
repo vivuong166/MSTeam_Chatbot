@@ -9,6 +9,9 @@ test("reports verbatim CSV references while preserving alternatives", async () =
   assert.match(result.reply, /HOẶC/);
   assert.match(result.reply, /không suy tất cả các môn là bắt buộc/);
   assert.match(result.reply, /Dữ liệu có thể thiếu/);
+  assert.match(result.reply, /đã đáp ứng điều kiện học phần của:[\s\S]*IT4210/);
+  assert.match(result.reply, /IT4630[^\n]*IT3040[^\n]*\(học trước\)/);
+  assert.match(result.reply, /IT4735[^\n]*IT3080[^\n]*hoặc IT3083/);
 });
 
 test("distinguishes indirect paths from direct conditions", async () => {

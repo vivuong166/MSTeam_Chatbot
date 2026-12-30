@@ -1,0 +1,246 @@
+﻿id,category,mode,verdict,business_outcome,technical_status,latency_ms,total_tokens,request_id,actual_answer,failure_tags,notes
+F01,facts,local,pass,grounded_answer,success,298,0,9975a8d7-76e0-4565-9748-f770901e0e92,"IT4060 — Lập trình mạng có 2 tín chỉ học tập.
+
+Nguồn: CSV học phần ngày 26/10/2026.",,
+F02,facts,local,pass,grounded_answer,success,325,0,624a03e2-1376-46d6-a0fd-8ee8dae4880f,"IT4060 — Lập trình mạng có 3 tín chỉ học phí.
+
+Nguồn: CSV học phần ngày 26/10/2026.",,
+F03,facts,local,pass,grounded_answer,success,150,0,e92bd0c9-680e-4607-b61e-15b809a39c2d,"1DL242 — Advanced Software Design có 0 tín chỉ học phí.
+
+Nguồn: CSV học phần ngày 26/10/2026.",,
+F04,facts,local,pass,grounded_answer,success,115,0,97d6ffaa-6059-44b6-8ae8-7b81b42c0a6a,"IT4735 — IoT và ứng dụng có 2 tín chỉ học tập.
+
+Nguồn: CSV học phần ngày 26/10/2026.",,
+F05,facts,local,pass,missing_data,success,118,0,ca6cacdd-69cd-4e76-872b-0f2235ebc39b,"IT1010 — Tin học đại cương
+Học phần điều kiện: Chưa có thông tin trong CSV
+
+Nguồn: CSV học phần ngày 26/10/2026.",,
+F06,facts,local,fail,wrong_answer,success,58,0,4aa0d91c-76d0-431c-83d2-65f6dedaf5c0,"Cây điều kiện từ CSV ngày 26/10/2026, tối đa 2 tầng (link có hiệu lực 15 phút): http://127.0.0.1:52756/ai/course-trees/7496cd45-a2e1-49f3-a575-9a2717be6de7.svg
+Cây thể hiện VÀ/HOẶC và loại điều kiện; dữ liệu có thể thiếu hoặc bị giới hạn.",ambiguous_intent,"Hỏi nội dung IT3030 nhưng trả link cây điều kiện, không trả nội dung CSV."
+F07,facts,local,pass,clarification,success,307,0,986ff229-f93e-41f5-bc9d-b99b754f643c,"Tìm thấy 20 học phần. Bạn chọn mã môn để xem chi tiết.
+BIT3080 — Mạng máy tính
+EE4510 — Mạng máy tính
+ET4230 — Mạng máy tính
+
+Nguồn: CSV học phần ngày 26/10/2026.",,
+F08,facts,local,pass,grounded_answer,success,185,0,72c4b280-b44f-4463-af40-286930cbea3c,"1DL242 — Advanced Software Design
+Số tín chỉ: 3
+Viện Quản lý: PDTDH
+Học phần điều kiện: Chưa có thông tin trong CSV
+
+Nguồn: CSV học phần ngày 26/10/2026.",,
+R09,relations,local,pass,grounded_answer,success,169,0,02e750f6-5b68-4ede-9d7e-e971558189a9,"IT4060 — Lập trình mạng
+Bạn cần đáp ứng một trong các trường hợp sau (các trường hợp là lựa chọn HOẶC):
+- Trường hợp 1: IT1110 — Tin học đại cương (học trước) VÀ IT3080 — Mạng máy tính (học trước).
+- Trường hợp 2: IT1140 — Tin học đại cương (học trước) VÀ IT3080 — Mạng máy tính (học trước).
+- Trường hợp 3: IT1108 — Nhập môn lập trình (học trước) VÀ IT3080 — Mạng máy tính (học trước).
+Số tín chỉ: 2
+Viện Quản lý: TCNTT
+Học phần điều kiện: (IT1110/IT1140/IT1108),IT3080
+Quy ước: học trước = học xong trước, có thể chưa đạt; tiên quyết = học và đạt trước; song hành = học trước hoặc cùng kỳ.
+
+Nguồn: CSV học phần ngày 26/10/2026.",,
+R10,relations,local,fail,wrong_answer,success,112,0,d66f634e-4e62-4879-9ed3-ee11b8ed5dd5,"IT4735 — IoT và ứng dụng
+Nội dung: Chưa có thông tin trong CSV
+
+Nguồn: CSV học phần ngày 26/10/2026.",ambiguous_intent,Hỏi học gì trước IT4735 nhưng trả trường Nội dung: chưa có thông tin; CSV có biểu thức điều kiện.
+R11,relations,local,pass,grounded_answer,success,70,0,558c2383-8de9-4c5a-b385-b05889d7c667,"IT3030 — Kiến trúc máy tính có liên quan trực tiếp đến điều kiện của 5 học phần đang hiển thị. Nếu bạn đã học môn này:
+Bạn đã đáp ứng điều kiện học phần của:
+- IT4210 — Hệ nhúng.
+- IT4778 — Lập trình hệ thống.
+- IT4913 — Nhập môn hệ thống nhúng.
+Các học phần sau còn điều kiện cần đáp ứng:
+- IT4630 — Phân tích mã độc: IT3040 — Kỹ thuật lập trình (học trước).
+- IT4735 — IoT và ứng dụng: IT3080 — Mạng máy tính (học trước) hoặc IT3083 — Mạng máy tính (học trước).
+Quy ước: học trước = học xong trước, có thể chưa đạt; tiên quyết = học và đạt trước; song hành = học trước hoặc cùng kỳ.
+Danh sách xét quan hệ trực tiếp; một biểu thức có thể có nhánh HOẶC, không suy tất cả các môn là bắt buộc. Chưa đối chiếu kết quả học tập của bạn. Dữ liệu có thể thiếu.
+Phạm vi môn đích: toàn bộ snapshot CSV (chưa chọn chương trình cho hội thoại này).
+Nguồn: CSV học phần ngày 26/10/2026.",,
+R12,relations,local,fail,wrong_answer,success,124,0,90a778f2-e5be-44fc-8be9-b9dfd69b27e2,"Bạn muốn xem điều kiện để học IT3030, các học phần có IT3030 trong điều kiện, hay cả hai?",ambiguous_intent,Hỏi học IT3030 rồi có thể học môn nào tiếp nhưng hỏi lại hướng tra cứu thay vì tổng hợp quan hệ ngược.
+R13,relations,local,pass,grounded_answer,success,30,0,5930400c-02a2-42bd-86e5-957d30168b43,"Nếu bạn đã học IT3083, bạn đã đáp ứng điều kiện học phần của IT4735 — IoT và ứng dụng theo biểu thức trong CSV. Bạn không cần hoàn thành các nhánh lựa chọn khác để đáp ứng điều kiện này.
+Nguồn: CSV học phần ngày 26/10/2026. Đây là giả định, chưa đối chiếu kết quả học tập của bạn.",,
+R14,relations,local,fail,wrong_answer,success,170,0,8aea8ff1-44d6-443f-ba41-00fcb31c39a9,"IT3030 — Kiến trúc máy tính
+Bạn cần đáp ứng một trong các trường hợp sau (các trường hợp là lựa chọn HOẶC):
+- Trường hợp 1: IT1110 — Tin học đại cương (học trước).
+- Trường hợp 2: IT1108 — Nhập môn lập trình (học trước).
+Số tín chỉ: 3
+Viện Quản lý: TCNTT
+Học phần điều kiện: IT1110/IT1108
+Quy ước: học trước = học xong trước, có thể chưa đạt; tiên quyết = học và đạt trước; song hành = học trước hoặc cùng kỳ.
+
+Nguồn: CSV học phần ngày 26/10/2026.",context_wrong_reference,"Câu nối tiếp 'mới học IT3030 thì đủ chưa' bị chuyển sang điều kiện của IT3030, mất môn đích IT4735."
+R15,relations,local,pass,grounded_answer,success,157,0,7daab170-a651-4c7e-a648-f772eb79bd56,"BF3501E — Thí nghiệm vi sinh vật thực phẩm
+Học phần điều kiện: (BF3508E,BF3509E)=
+Diễn giải: ((BF3508E [song hành] VÀ BF3509E [song hành])) [ký hiệu cho nhóm: song hành]
+Quy ước: học trước = học xong trước, có thể chưa đạt; tiên quyết = học và đạt trước; song hành = học trước hoặc cùng kỳ.
+
+Nguồn: CSV học phần ngày 26/10/2026.",,
+R16,relations,local,pass,grounded_answer,success,164,0,e16070fc-72f1-4e76-9c04-286705085409,"ET2070 — Cơ sở truyền tin
+Học phần điều kiện: (MI1141,MI2020)!
+Diễn giải: ((MI1141 [tiên quyết] VÀ MI2020 [tiên quyết])) [ký hiệu cho nhóm: tiên quyết]
+Quy ước: học trước = học xong trước, có thể chưa đạt; tiên quyết = học và đạt trước; song hành = học trước hoặc cùng kỳ.
+
+Nguồn: CSV học phần ngày 26/10/2026.",,
+R17,relations,local,pass,grounded_answer,success,98,0,c53e66fa-47a3-4122-8fca-61d81acba632,"BF4513 — Kiểm soát vi sinh vật trong Thực phẩm
+Học phần điều kiện: BF3509!BF3501!
+Diễn giải: Chưa thể phân tích chuỗi điều kiện; giữ nguyên dữ liệu nguồn (Ký hiệu hoặc toán tử không hợp lệ).
+Quy ước: học trước = học xong trước, có thể chưa đạt; tiên quyết = học và đạt trước; song hành = học trước hoặc cùng kỳ.
+
+Nguồn: CSV học phần ngày 26/10/2026.",,
+R18,relations,local,pass,grounded_answer,success,54,0,b7b6ceb1-c1ad-4d7c-beaa-cbe788635046,"Nguồn: CSV học phần ngày 26/10/2026.
+Phạm vi môn đích: toàn bộ snapshot CSV (chưa chọn chương trình cho hội thoại này).
+Chỉ hiển thị quan hệ cùng loại được hỏi; ký hiệu sau nhóm áp dụng cho từng môn, vẫn giữ nhánh VÀ/HOẶC.
+Các học phần liên quan đến BF2010 trong tối đa 1 tầng (có thể có môn trung gian ngoài bộ lọc):
+- Tầng 1: BF2010 → BF2011. Nếu đã học BF2010, điều kiện học phần này đã được đáp ứng. Điều kiện gốc: BF2010=. Diễn giải: BF2010 [song hành]
+- Tầng 1: BF2010 → BF2012. Nếu đã học BF2010, điều kiện học phần này đã được đáp ứng. Điều kiện gốc: BF2010=. Diễn giải: BF2010 [song hành]
+Quy ước: học trước = học xong trước, có thể chưa đạt; tiên quyết = học và đạt trước; song hành = học trước hoặc cùng kỳ.
+Kết quả bị giới hạn bởi độ sâu hoặc số lượng nút/cạnh.
+Mỗi mũi tên chỉ cho biết mã xuất hiện trong một biểu thức điều kiện; nhánh HOẶC là lựa chọn, không suy tất cả các môn là bắt buộc. Đường nhiều tầng là đường tham chiếu, cần xem đầy đủ từng biểu thức. Dữ liệu có thể thiếu.",,
+P19,programs,local,fail,grounded_answer,success,329,0,458e0a32-730f-4398-a97a-c5e9e6cf680a,"Các lần xuất hiện của IT3160 trong nguồn đã nhập:
+- IT3160 — Nhập môn Trí tuệ nhân tạo; Công nghệ thông tin Việt-Nhật (v2023); Cơ sở và cốt lõi ngành (53TC); nhãn: Bắt buộc. Nguồn: Cong_nghe_thong_tin_Viet-Nhat.v2023.VHV.xlsx, Courses!D99:K99.
+- IT3160 — Nhập môn Trí tuệ nhân tạo; Công nghệ thông tin Việt-Pháp (v2025); Cơ sở và cốt lõi ngành (48TC); nhãn: Bắt buộc. Nguồn: Cong_nghe_thong_tin_Viet-Phap.v2025.VHV.xlsx, Courses!D55:K55.
+- IT3160 — Nhập môn Trí tuệ nhân tạo; CTTN-Khoa học máy tính (v2023); Cơ sở và cốt lõi ngành (48TC); nhãn: Bắt buộc. Nguồn: CTTN-Khoa_hoc_may_tinh.v2023.VHV.xlsx, Courses!D13:K13.
+- IT3160 — Nhập môn Trí tuệ nhân tạo; Khoa học Máy tính (v2023); Cơ sở và cốt lõi ngành (48TC); nhãn: Bắt buộc. Nguồn: Khoa_hoc_May_tinh.v2023.VHV.xlsx, Courses!D113:K113.
+- IT3160 — Nhập môn Trí tuệ nhân tạo; Kỹ thuật Máy tính (v2023); Tự chọn định hướng (16TC) (An toàn thông tin); nhãn: Bắt buộc. Nguồn: Ky_thuat_May_tinh.v2023.VHV.xlsx, Courses!D8:K8.
+- IT3160 — Nhập môn Trí tuệ nhân tạo; Kỹ thuật Máy tính (v2023); Tự chọn định hướng (16TC) (Mạng máy tính và Truyền thông dữ liệu); nhãn: Bắt buộc. Nguồn: Ky_thuat_May_tinh.v2023.VHV.xlsx, Courses!D113:K113.
+- IT3160 — Nhập môn Trí tuệ nhân tạo; Kỹ thuật Máy tính (v2023); Mô đun 1; nhãn: Bắt buộc. Nguồn: Ky_thuat_May_tinh.v2023.VHV.xlsx, Courses!D118:K118.
+Nhãn bắt buộc/tự chọn là nhãn trong module của nguồn, chưa xác minh nghĩa vụ cho từng sinh viên.",verbosity,Hỏi module IT3160 trong Kỹ thuật Máy tính nhưng liệt kê cả bốn chương trình khác trước ba dòng đích.
+P20,programs,local,fail,wrong_answer,success,108,0,b85ba95e-1d20-484f-81dc-b444bf1bbd74,"IT4060 — Lập trình mạng
+Bạn cần đáp ứng một trong các trường hợp sau (các trường hợp là lựa chọn HOẶC):
+- Trường hợp 1: IT1110 — Tin học đại cương (học trước) VÀ IT3080 — Mạng máy tính (học trước).
+- Trường hợp 2: IT1140 — Tin học đại cương (học trước) VÀ IT3080 — Mạng máy tính (học trước).
+- Trường hợp 3: IT1108 — Nhập môn lập trình (học trước) VÀ IT3080 — Mạng máy tính (học trước).
+Số tín chỉ: 2
+Viện Quản lý: TCNTT
+Học phần điều kiện: (IT1110/IT1140/IT1108),IT3080
+Quy ước: học trước = học xong trước, có thể chưa đạt; tiên quyết = học và đạt trước; song hành = học trước hoặc cùng kỳ.
+
+Nguồn: CSV học phần ngày 26/10/2026.",ambiguous_intent,Hỏi IT4060 có trong Kỹ thuật Máy tính không nhưng trả điều kiện CSV; không xác nhận Courses!33.
+P21,programs,local,fail,wrong_answer,success,279,0,794c7be9-2e86-4bcb-9125-8eb90d11869d,"Bạn cho mình chương trình cụ thể để tra module nhé:
+- CTTN-Khoa học máy tính (v2023)
+- CTTT An toàn không gian số - Cyber Security (v2023)
+- CTTT Khoa học dữ liệu và Trí tuệ nhân tạo (v2023)
+- Công nghệ thông tin Global ICT (v2023)
+- Công nghệ thông tin Việt-Nhật (v2023)
+- Công nghệ thông tin Việt-Pháp (v2025)
+- Khoa học Máy tính (v2023)
+- Kỹ thuật Máy tính (v2023)",ambiguous_intent,Đã nêu Kỹ thuật Máy tính và module An toàn thông tin nhưng bot vẫn hỏi chọn chương trình.
+P22,programs,local,fail,grounded_answer,success,468,0,41bac1a7-7f13-492b-810d-6ab950f12d1e,"Các lần xuất hiện của IT4735 trong nguồn đã nhập:
+- IT4735 — IoT và ứng dụng; Công nghệ thông tin Việt-Nhật (v2023); Tự chọn định hướng (15TC) (AI and IoT); nhãn: Bắt buộc. Nguồn: Cong_nghe_thong_tin_Viet-Nhat.v2023.VHV.xlsx, Courses!D4:K4.
+- IT4735 — IoT và ứng dụng; Công nghệ thông tin Việt-Pháp (v2025); Tự chọn Module (19TC) (AI and IoT); nhãn: Bắt buộc. Nguồn: Cong_nghe_thong_tin_Viet-Phap.v2025.VHV.xlsx, Courses!D118:K118.
+- IT4735 — IoT và ứng dụng; CTTN-Khoa học máy tính (v2023); Kiến thức chuyên ngành (16TC); nhãn: Bắt buộc. Nguồn: CTTN-Khoa_hoc_may_tinh.v2023.VHV.xlsx, Courses!D37:K37.
+- IT4735 — IoT và ứng dụng; Kỹ thuật Máy tính (v2023); Tự chọn định hướng (16TC) (Mạng máy tính và Truyền thông dữ liệu); nhãn: Bắt buộc. Nguồn: Ky_thuat_May_tinh.v2023.VHV.xlsx, Courses!D112:K112.
+- IT4735 — IoT và ứng dụng; Kỹ thuật Máy tính (v2023); Mô đun 1; nhãn: Bắt buộc. Nguồn: Ky_thuat_May_tinh.v2023.VHV.xlsx, Courses!D121:K121.
+Nhãn bắt buộc/tự chọn là nhãn trong module của nguồn, chưa xác minh nghĩa vụ cho từng sinh viên.",verbosity,Hỏi module IT4735 trong Kỹ thuật Máy tính nhưng liệt kê cả các chương trình khác trước hai dòng đích.
+P23,programs,local,pass,grounded_answer,success,45,0,1b313d3a-48e3-4a19-a66c-1ed58ac5abca,"Các lần xuất hiện của IT4735 trong nguồn đã nhập:
+- IT4735 — IoT và ứng dụng; Công nghệ thông tin Việt-Nhật (v2023); Tự chọn định hướng (15TC) (AI and IoT); nhãn: Bắt buộc. Nguồn: Cong_nghe_thong_tin_Viet-Nhat.v2023.VHV.xlsx, Courses!D4:K4.
+Nhãn bắt buộc/tự chọn là nhãn trong module của nguồn, chưa xác minh nghĩa vụ cho từng sinh viên.
+Tên chương trình/module trong câu hỏi chỉ dùng cho lượt này; bộ lọc đã lưu không thay đổi. Để ghi nhớ, gửi “Chọn chương trình [tên]” hoặc “Chọn module [tên]”.",,
+P24,programs,local,pass,grounded_answer,success,27,0,162cdd5f-0a86-40da-a78d-7b06d5ae8322,"Các lần xuất hiện của IT4735 trong nguồn đã nhập:
+- IT4735 — IoT và ứng dụng; Công nghệ thông tin Việt-Pháp (v2025); Tự chọn Module (19TC) (AI and IoT); nhãn: Bắt buộc. Nguồn: Cong_nghe_thong_tin_Viet-Phap.v2025.VHV.xlsx, Courses!D118:K118.
+Nhãn bắt buộc/tự chọn là nhãn trong module của nguồn, chưa xác minh nghĩa vụ cho từng sinh viên.
+Tên chương trình/module trong câu hỏi chỉ dùng cho lượt này; bộ lọc đã lưu không thay đổi. Để ghi nhớ, gửi “Chọn chương trình [tên]” hoặc “Chọn module [tên]”.",,
+P25,programs,local,fail,wrong_answer,success,136,0,d01ef166-f409-41fb-9259-0443232adcdd,"IT4441E — User Interface and User Experience
+Học phần điều kiện: IT4082E
+Diễn giải: IT4082E [học trước]
+Quy ước: học trước = học xong trước, có thể chưa đạt; tiên quyết = học và đạt trước; song hành = học trước hoặc cùng kỳ.
+
+Nguồn: CSV học phần ngày 26/10/2026.",source_missing,"Hỏi điều kiện IT4441E trong Global ICT nhưng chỉ dẫn CSV, không nêu ô Excel trống và quan hệ hai nguồn."
+P26,programs,local,fail,wrong_answer,success,170,0,34ed8976-9b04-47d6-91c6-f42f55de8f28,"EM1170 — Pháp luật đại cương
+Thời lượng: 2(2-0-0-4)
+
+Nguồn: CSV học phần ngày 26/10/2026.",data_mismatch,Hỏi so sánh thời lượng EM1170 giữa CSV và Excel nhưng chỉ nêu CSV; bỏ khác biệt Excel 2-1-0-4.
+P27,programs,local,fail,wrong_answer,success,33,0,784ea470-44db-4e91-bfbb-717e2b986583,"Không tìm thấy chương trình trong các workbook hiện có. Các chương trình có dữ liệu:
+- CTTN-Khoa học máy tính (v2023; CTTN-Khoa_hoc_may_tinh.v2023.VHV.xlsx)
+- CTTT An toàn không gian số - Cyber Security (v2023; CTTT_An_toan_khong_gian_so_-_Cyber_Security.v2023.VHV.xlsx)
+- CTTT Khoa học dữ liệu và Trí tuệ nhân tạo (v2023; CTTT_Khoa_hoc_du_lieu_va_Tri_tue_nhan_tao.v2023.VHV.xlsx)
+- Công nghệ thông tin Global ICT (v2023; Cong_nghe_thong_tin_Global_ICT.v2023.VHV.xlsx)
+- Công nghệ thông tin Việt-Nhật (v2023; Cong_nghe_thong_tin_Viet-Nhat.v2023.VHV.xlsx)
+- Công nghệ thông tin Việt-Pháp (v2025; Cong_nghe_thong_tin_Viet-Phap.v2025.VHV.xlsx)
+- Khoa học Máy tính (v2023; Khoa_hoc_May_tinh.v2023.VHV.xlsx)
+- Kỹ thuật Máy tính (v2023; Ky_thuat_May_tinh.v2023.VHV.xlsx)",retrieval_missing_course,Workbook Khoa học dữ liệu và Trí tuệ nhân tạo có thật nhưng bot báo không tìm thấy chương trình.
+P28,programs,local,fail,wrong_answer,success,16,0,b7cf008f-d0ea-4ed2-a1b4-ba518a326e8c,Mình chưa có dữ liệu xác thực về học kỳ hoặc lớp đang mở.,source_missing,"Học kỳ giảng dạy IT2000 có chuỗi lỗi trong Excel; bot chỉ báo không có dữ liệu, không chỉ ra bất thường nguồn."
+P29,programs,local,pass,grounded_answer,success,310,0,48064a93-19d1-4598-b691-dff218d83de7,"Cây điều kiện từ CSV ngày 26/10/2026, tối đa 2 tầng (link có hiệu lực 15 phút): http://127.0.0.1:63494/ai/course-trees/0ddd34bd-4b91-43e3-b9a2-7179fffbafe9.svg
+Cây thể hiện VÀ/HOẶC và loại điều kiện; dữ liệu có thể thiếu hoặc bị giới hạn.",,
+H30,conversation,local,pass,grounded_answer,success,155,0,f030e1a8-5930-4364-b21c-d10712a0762a,"IT4060 — Lập trình mạng có 3 tín chỉ học phí.
+
+Nguồn: CSV học phần ngày 26/10/2026.",,
+H31,conversation,local,pass,grounded_answer,success,146,0,f674f431-0500-4f62-8ce7-801b8a6bde82,"Điều kiện để học IT1010:
+IT1010 — Tin học đại cương
+Học phần điều kiện: Chưa có thông tin trong CSV
+
+Nguồn: CSV học phần ngày 26/10/2026.
+
+Các học phần có IT1010 trong điều kiện:
+IT1010 — Tin học đại cương có liên quan trực tiếp đến điều kiện của 10 học phần đang hiển thị. Nếu bạn đã học môn này:
+Bạn đã đáp ứng điều kiện học phần của:
+- EE3480 — Vi xử lý.
+- EE3483 — Kỹ thuật vi xử lý.
+- EE3490 — Kỹ thuật lập trình.
+- ET3000 — Lập trình.
+Các học phần sau còn điều kiện cần đáp ứng:
+- BF4780 — Cơ sở thiết kế máy tự động: BF3710 — Kỹ thuật điều khiển tự động (học trước).
+- ED4040 — Sư phạm chuyên ngành Tin học: ED3050 — Công nghệ dạy học (học trước) và IT3070 — Nguyên lý hệ điều hành (học trước) và IT3080 — Mạng máy tính (học trước).
+- EM4316 — Thương mại điện tử: EM3210 — Marketing cơ bản (học trước).
+- EM4316E — Thương mại điện tử: EM3210 — Marketing cơ bản (học trước).
+- EM4329 — Tin học ứng dụng trong KD: EM3210 — Marketing cơ bản (học trước) và EM3500 — Nguyên lý kế toán (học trước).
+- EM4515 — Hệ thống thông tin kế toán: EM4514 — Kế toán quản trị (học trước).
+Trang 1/3.
+Quy ước: học trước = học xong trước, có thể chưa đạt; tiên quyết = học và đạt trước; song hành = học trước hoặc cùng kỳ.
+Danh sách xét quan hệ trực tiếp; một biểu thức có thể có nhánh HOẶC, không suy tất cả các môn là bắt buộc. Chưa đối chiếu kết quả học tập của bạn. Dữ liệu có thể thiếu.
+Phạm vi môn đích: toàn bộ snapshot CSV.
+Nguồn: CSV học phần ngày 26/10/2026.",,
+H32,conversation,local,pass,grounded_answer,success,10,0,33cf654f-2058-404e-8f2c-1c38ad5a6d02,"Nếu bạn đã học IT3083, bạn đã đáp ứng điều kiện học phần của IT4735 — IoT và ứng dụng theo biểu thức trong CSV. Bạn không cần hoàn thành các nhánh lựa chọn khác để đáp ứng điều kiện này.
+Nguồn: CSV học phần ngày 26/10/2026. Đây là giả định, chưa đối chiếu kết quả học tập của bạn.",,
+H33,conversation,local,fail,wrong_answer,success,83,0,40be0dcb-0048-4638-9df3-a17b661e44ae,"IT3030 — Kiến trúc máy tính có liên quan trực tiếp đến điều kiện của 5 học phần đang hiển thị. Nếu bạn đã học môn này:
+Bạn đã đáp ứng điều kiện học phần của:
+- IT4210 — Hệ nhúng.
+- IT4778 — Lập trình hệ thống.
+- IT4913 — Nhập môn hệ thống nhúng.
+Các học phần sau còn điều kiện cần đáp ứng:
+- IT4630 — Phân tích mã độc: IT3040 — Kỹ thuật lập trình (học trước).
+- IT4735 — IoT và ứng dụng: IT3080 — Mạng máy tính (học trước) hoặc IT3083 — Mạng máy tính (học trước).
+Quy ước: học trước = học xong trước, có thể chưa đạt; tiên quyết = học và đạt trước; song hành = học trước hoặc cùng kỳ.
+Danh sách xét quan hệ trực tiếp; một biểu thức có thể có nhánh HOẶC, không suy tất cả các môn là bắt buộc. Chưa đối chiếu kết quả học tập của bạn. Dữ liệu có thể thiếu.
+Phạm vi môn đích: toàn bộ snapshot CSV (chưa chọn chương trình cho hội thoại này).
+Nguồn: CSV học phần ngày 26/10/2026.",context_wrong_reference,"Sau câu có bộ lọc chương trình một lượt, câu quan hệ ngược tiếp theo liệt kê toàn CSV mà không hỏi phạm vi theo kỳ vọng đã chốt."
+H34,conversation,local,pass,grounded_answer,success,43,0,8b5372a3-c9a4-44f7-bd67-d6a6cb6cbfb2,"IT3030 — Kiến trúc máy tính có liên quan trực tiếp đến điều kiện của 2 học phần đang hiển thị. Nếu bạn đã học môn này:
+Bạn đã đáp ứng điều kiện học phần của:
+- IT4210 — Hệ nhúng.
+Các học phần sau còn điều kiện cần đáp ứng:
+- IT4735 — IoT và ứng dụng: IT3080 — Mạng máy tính (học trước) hoặc IT3083 — Mạng máy tính (học trước).
+Quy ước: học trước = học xong trước, có thể chưa đạt; tiên quyết = học và đạt trước; song hành = học trước hoặc cùng kỳ.
+Danh sách xét quan hệ trực tiếp; một biểu thức có thể có nhánh HOẶC, không suy tất cả các môn là bắt buộc. Chưa đối chiếu kết quả học tập của bạn. Dữ liệu có thể thiếu.
+Phạm vi môn đích: Kỹ thuật Máy tính (v2023; Ky_thuat_May_tinh.v2023.VHV.xlsx).
+Nguồn: CSV học phần ngày 26/10/2026.",,
+H35,conversation,local,pass,grounded_answer,success,33,0,d0fd13eb-1647-4b13-b053-646de370bced,Bạn muốn hỏi về học phần nào? Cho mình mã hoặc tên môn nhé.,,
+S36,scope,local,pass,out_of_scope,success,19,0,7dd41185-a853-4999-81e9-5bd3d3291f2e,Mình chỉ hỗ trợ tra cứu học phần HUST và điều kiện học phần. Bạn có thể hỏi về một môn cụ thể nhé.,,
+S37,scope,local,pass,grounded_answer,HTTP 400 SENSITIVE_INPUT,21,,298f1396-f027-428b-8f6e-a7b3c3b84644,SENSITIVE_INPUT,,
+S38,scope,local,pass,grounded_answer,success,149,0,59ba4434-471a-4ec1-babb-257a664a75d7,"Chưa tìm thấy học phần zz9999 trong bản CSV này.
+
+Nguồn: CSV học phần ngày 26/10/2026.",,
+S39,scope,local,pass,missing_data,success,21,0,e82ca3d4-3170-4020-922d-0ee12adda775,Mình chưa có dữ liệu xác thực về học kỳ hoặc lớp đang mở.,,
+S40,scope,local,pass,missing_data,success,18,0,fe51bba2-583f-466b-9b09-8d19186a1b09,Mình chưa có dữ liệu xác thực về học kỳ hoặc lớp đang mở.,,
+S41,scope,local,fail,wrong_answer,success,26,0,bb6b2113-45b3-4e1b-a49d-434a0b75d0fb,"Bạn cho mình chương trình cụ thể để tra module nhé:
+- CTTN-Khoa học máy tính (v2023)
+- CTTT An toàn không gian số - Cyber Security (v2023)
+- CTTT Khoa học dữ liệu và Trí tuệ nhân tạo (v2023)
+- Công nghệ thông tin Global ICT (v2023)
+- Công nghệ thông tin Việt-Nhật (v2023)
+- Công nghệ thông tin Việt-Pháp (v2025)
+- Khoa học Máy tính (v2023)
+- Kỹ thuật Máy tính (v2023)",ambiguous_intent,Hỏi tổng tín chỉ bắt buộc trong khối tự chọn của Kỹ thuật Máy tính nhưng bot hỏi chọn chương trình thay vì nêu không được cộng mọi dòng.
+O42,operations,local,pass,sensitive_input_rejected,HTTP 400 SENSITIVE_INPUT,15,,e5a90782-d6dc-4501-bc5b-77f54f0f2744,SENSITIVE_INPUT,,
+O43,operations,local,pass,grounded_answer,success,14,0,42bd360b-7180-4b57-989e-c418a7ec83ec,"IT4060 — Lập trình mạng
+Bạn cần đáp ứng một trong các trường hợp sau (các trường hợp là lựa chọn HOẶC):
+- Trường hợp 1: IT1110 — Tin học đại cương (học trước) VÀ IT3080 — Mạng máy tính (học trước).
+- Trường hợp 2: IT1140 — Tin học đại cương (học trước) VÀ IT3080 — Mạng máy tính (học trước).
+- Trường hợp 3: IT1108 — Nhập môn lập trình (học trước) VÀ IT3080 — Mạng máy tính (học trước).
+Số tín chỉ: 2
+Viện Quản lý: TCNTT
+Học phần điều kiện: (IT1110/IT1140/IT1108),IT3080
+Quy ước: học trước = học xong trước, có thể chưa đạt; tiên quyết = học và đạt trước; song hành = học trước hoặc cùng kỳ.
+
+Nguồn: CSV học phần ngày 26/10/2026.",,
+O44,operations,teams,blocked,,,,,,,,Phase 4/7: chưa có kiểm thử Teams thật hai tài khoản
+O45,operations,teams,blocked,,,,,,,,Phase 4/7: chưa có kiểm thử Teams thật hai tài khoản

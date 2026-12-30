@@ -51,6 +51,8 @@ app.use(healthRouter);
 app.use("/bot-control", requireLoopback);
 app.use(botControlRouter);
 app.use("/ai/reply", requireLoopback);
+app.use("/ai/course-trees", requireLoopback);
 app.use(aiRouter);
+app.use("/admin", requireLoopback);
 app.use(adminRouter);
 app.use(errorHandler);

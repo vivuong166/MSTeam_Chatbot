@@ -123,6 +123,7 @@ export class AiReplyService {
       localConversationKey(input.source, input.userKey, "agent"),
       "anonymous"
     );
+    logger.info(`Đã tìm/tạo hội thoại riêng trong database: ${conversation.id}; nguồn=${input.source}`);
     const start = await this.interactions.start({
       requestId,
       conversationId: conversation.id,

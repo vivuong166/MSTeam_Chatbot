@@ -3,6 +3,7 @@ import type { AdminInteractionStatus, KpiPeriod, KpiResponse, AdminInteraction }
 import { adminRepository } from "../repositories/adminRepository";
 import { env } from "../config/env";
 import { AppError } from "../utils/appError";
+import { dataRetention } from "../services/dataRetention";
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_DATE_RANGE_DAYS = 366;
@@ -111,4 +112,30 @@ export async function getInteractions(
   } catch (error) {
     next(error);
   }
+}
+
+export async function deleteLocalConversation(
+  req: Request<{ conversationId: string }>, res: Response, next: NextFunction
+): Promise<void> {
+  try {
+    const id = req.params.conversationId;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+      throw new AppError(400, "INVALID_CONVERSATION_ID", "Mã hội thoại không hợp lệ");
+    const deleted = await dataRetention.deleteLocalConversation(id);
+    if (!deleted) throw new AppError(404, "CONVERSATION_NOT_FOUND", "Không tìm thấy hội thoại thử local");
+    res.status(204).end();
+  } catch (error) { next(error); }
+}
+
+export async function deleteLocalConversationByRequest(
+  req: Request<{ requestId: string }>, res: Response, next: NextFunction
+): Promise<void> {
+  try {
+    const id = req.params.requestId;
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+      throw new AppError(400, "INVALID_REQUEST_ID", "Mã request không hợp lệ");
+    const deleted = await dataRetention.deleteLocalConversation(id, true);
+    if (!deleted) throw new AppError(404, "CONVERSATION_NOT_FOUND", "Không tìm thấy hội thoại thử local");
+    res.status(204).end();
+  } catch (error) { next(error); }
 }
